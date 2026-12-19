@@ -2582,7 +2582,7 @@ async function openScrapbookModal(initialTab = "cards") {
 
     modal.querySelectorAll(".fsb_tab_btn").forEach((btn) => {
       btn.onclick = () => {
-        playSfx("blip");
+        playSfx("flip");
         activeTab = btn.getAttribute("data-tab");
         if (activeTab === "intro") introStep = 0;
         renderModal();
@@ -2711,7 +2711,7 @@ async function openScrapbookModal(initialTab = "cards") {
 
     body.querySelectorAll("[data-dsub]").forEach((btn) => {
       btn.onclick = () => {
-        playSfx("blip");
+        playSfx("flip");
         diarySubTab = btn.getAttribute("data-dsub");
         renderModal();
       };
@@ -2767,7 +2767,7 @@ async function openScrapbookModal(initialTab = "cards") {
       const togBtn = row.querySelector(".fsb_d_toggle");
       if (togBtn) {
         togBtn.onclick = () => {
-          playSfx("blip");
+          playSfx("flip");
           if (expandedCards.has(did)) expandedCards.delete(did);
           else expandedCards.add(did);
           renderModal();
@@ -3034,7 +3034,7 @@ async function openScrapbookModal(initialTab = "cards") {
       const expBtn = cardEl.querySelector(".fsb_act_expand");
       if (expBtn) {
         expBtn.onclick = () => {
-          playSfx("blip");
+          playSfx("flip");
           if (expandedCards.has(scId)) expandedCards.delete(scId);
           else expandedCards.add(scId);
           renderModal();
@@ -3292,11 +3292,23 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   renderModal();
+  setTimeout(() => {
+    const dlg = modal.closest("dialog.popup, .popup_outer");
+    if (dlg) {
+      dlg.addEventListener("click", (e) => {
+        if (e.target === dlg) {
+          dlg.querySelector(".popup-button-ok, .popup-button-cancel")?.click();
+        }
+      });
+    }
+  }, 50);
   await callGenericPopup(modal, POPUP_TYPE.TEXT, "", {
     okButton: "닫기",
     wide: true,
+    allowOutsideClick: true,
     customClass: "fsb_popup_wide",
   });
+  playSfx("save");
 }
 
 function updateWandMenu() {
