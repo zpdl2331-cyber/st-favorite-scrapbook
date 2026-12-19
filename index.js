@@ -202,6 +202,7 @@ function getCharEntry(store, charKey) {
       avatar: ch?.avatar || charKey,
       nickname: "",
       placeholder: "",
+      placeholderRotate: true,
       setupDone: false,
       setupSkipped: false,
       badgeMode: "both", // emoji | photo | both
@@ -223,6 +224,7 @@ function getCharEntry(store, charKey) {
   if (!Array.isArray(entry.talkHistory)) entry.talkHistory = [];
   if (!entry.badgeMode) entry.badgeMode = "both";
   if (entry.placeholder === undefined) entry.placeholder = "";
+  if (entry.placeholderRotate === undefined) entry.placeholderRotate = true;
   if (entry.selectedPhotoId === undefined) entry.selectedPhotoId = "";
   if (!entry.currentMood) entry.currentMood = "normal";
   if (typeof entry.totalTurnsSeen !== "number") entry.totalTurnsSeen = 0;
@@ -753,7 +755,9 @@ function syncTurnCounter() {
 
 let origPlaceholder = null;
 
-function applyInputPlaceholder() {
+const phCursorMap = new Map();
+
+function applyInputPlaceholder(advance = false) {
   const textarea = document.getElementById("send_textarea");
   if (!textarea) return;
   if (origPlaceholder === null) {
@@ -766,11 +770,24 @@ function applyInputPlaceholder() {
   }
   const store = loadStore();
   const entry = store.chars[charKey];
-  if (entry?.placeholder?.trim()) {
-    textarea.setAttribute("placeholder", entry.placeholder.trim());
-  } else {
+  const lines = String(entry?.placeholder || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) {
     textarea.setAttribute("placeholder", origPlaceholder);
+    return;
   }
+  if (lines.length === 1 || entry.placeholderRotate === false) {
+    textarea.setAttribute("placeholder", lines[0]);
+    return;
+  }
+  let idx = phCursorMap.get(charKey) || 0;
+  if (advance) {
+    idx = (idx + 1) % lines.length;
+    phCursorMap.set(charKey, idx);
+  }
+  textarea.setAttribute("placeholder", lines[idx % lines.length]);
 }
 
 let inlineTalkOpen = false;
@@ -3142,10 +3159,14 @@ async function openScrapbookModal(initialTab = "cards") {
 
         <div class="fsb_field" style="margin-top:6px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <label for="fsb_c_ph">입력창 안내 문구 (비워두면 기본 문구)</label>
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_c_ph_ai">✨ AI 추천</button>
+            <label for="fsb_c_ph">입력창 안내 문구 (줄바꿈으로 여러 개 등록 가능)</label>
+            <button type="button" class="menu_button fsb_mini_btn" id="fsb_c_ph_ai">✨ AI 5개 추천</button>
           </div>
-          <input id="fsb_c_ph" class="text_pole" type="text" value="${escapeHtml(entry.placeholder || "")}" placeholder="예: 고스트와 긴장감 넘치는 대화를 이어가세요..." />
+          <textarea id="fsb_c_ph" class="text_pole" rows="3" placeholder="한 줄에 하나씩 적으면 매 턴 돌아가며 바뀝니다 (비워두면 기본 문구)">${escapeHtml(entry.placeholder || "")}</textarea>
+          <label class="checkbox_label" style="margin-top:4px;">
+            <input id="fsb_c_ph_rotate" type="checkbox" ${entry.placeholderRotate !== false ? "checked" : ""} />
+            <span>새 턴마다 자동으로 문구 바꾸기 (API 호출 없음)</span>
+          </label>
         </div>
 
         <div class="fsb_btn_row" style="margin-top:6px;">
@@ -3249,45 +3270,43 @@ async function openScrapbookModal(initialTab = "cards") {
       };
     });
 
-    const phHistory = (modal._phHistory ||= []);
-
     body.querySelector("#fsb_c_ph_ai").onclick = async (e) => {
       playSfx("blip");
       const btn = e.currentTarget;
       btn.disabled = true;
-      btn.textContent = "⏳ 추천 중...";
+      btn.textContent = "⏳ 5개 생성 중...";
       try {
         const ch = characters.find((c) => (c.avatar || "") === selectedKey);
-        const curVal = body.querySelector("#fsb_c_ph").value.trim();
-        const avoidList = Array.from(new Set([...phHistory, curVal].filter(Boolean))).slice(-5);
         const prompt = [
-          `캐릭터 '${getDisplayName(entry)}' 채팅방의 메시지 입력창에 띄워둘 짧은 안내 문구(22자 이내, 한국어)를 1개만 작성하세요.`,
+          `캐릭터 '${getDisplayName(entry)}' 채팅방의 메시지 입력창에 띄워둘 짧은 안내 문구(각 22자 이내, 한국어) 5개를 서로 다른 각도로 작성하세요.`,
           "규칙:",
-          "1) 아래 캐릭터 시트에서 직업·배경·성격·소품 키워드(예: 무전, 야간, 홍차, 비, 사무실 등)를 1개 자연스럽게 녹여 담백하게 쓰세요.",
+          "1) 아래 캐릭터 시트에서 직업·배경·성격·소품 키워드(예: 무전, 야간, 홍차, 비, 사무실 등)를 자연스럽게 녹여 담백하게 쓰세요.",
           "2) '~에게 메시지를 보내세요' 같은 밋밋한 기본 문구나 '차가운 시선/숨겨진 진실/은밀한 대화/~하십시오' 같은 오글거리는 말은 절대 금지.",
-          "3) 아래 예시처럼 자연스럽고 센스 있게 변주하세요:",
-          "- 무전 너머로 다음 말을 건네보세요",
-          "- 오늘 밤, 조용히 털어놓을 이야기",
-          "- 식어가는 홍차 옆에서 이어갈 대화",
-          avoidList.length ? `이미 나온 문구(절대 겹치지 않게 다른 각도로 작성): ${avoidList.join(" | ")}` : "",
+          "3) 아래 예시처럼 자연스럽고 센스 있게 5줄을 만드세요:",
+          "무전 너머로 다음 말을 건네보세요",
+          "오늘 밤, 조용히 털어놓을 이야기",
+          "식어가는 홍차 옆에서 이어갈 대화",
           `캐릭터 설명: ${(ch?.description || "").slice(0, 500)}`,
           `성격: ${(ch?.personality || "").slice(0, 250)}`,
-          "따옴표나 설명 없이 1줄만 출력:",
+          "번호나 따옴표 없이 정확히 5줄만 출력:",
         ]
           .filter(Boolean)
           .join("\n");
-        const rec = await callProfileAI([{ role: "user", content: prompt }], 80);
-        const clean = rec.replace(/^["'「]+|["'」]+$/g, "").trim();
-        if (clean) {
-          phHistory.push(clean);
-          body.querySelector("#fsb_c_ph").value = clean;
+        const rec = await callProfileAI([{ role: "user", content: prompt }], 220);
+        const lines = rec
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, "").replace(/^["'「]+|["'」]+$/g, "").trim())
+          .filter(Boolean)
+          .slice(0, 5);
+        if (lines.length) {
+          body.querySelector("#fsb_c_ph").value = lines.join("\n");
         }
         playSfx("flip");
       } catch (err) {
         toastr?.error?.(err?.message || "추천 생성 실패");
       } finally {
         btn.disabled = false;
-        btn.textContent = "✨ AI 추천";
+        btn.textContent = "✨ AI 5개 추천";
       }
     };
 
@@ -3297,9 +3316,10 @@ async function openScrapbookModal(initialTab = "cards") {
       en.setupDone = true;
       en.nickname = body.querySelector("#fsb_c_nick").value.trim();
       en.placeholder = body.querySelector("#fsb_c_ph").value.trim();
+      en.placeholderRotate = body.querySelector("#fsb_c_ph_rotate").checked;
       saveStore(st);
       playSfx("save");
-      applyInputPlaceholder();
+      applyInputPlaceholder(false);
       renderMemoryWidget();
       renderModal();
       toastr?.success?.("설정을 저장했어요!");
@@ -3549,7 +3569,10 @@ jQuery(async () => {
         }
         saveStore(st);
       }
-      setTimeout(refreshChatUI, 100);
+      setTimeout(() => {
+        applyInputPlaceholder(true);
+        refreshChatUI();
+      }, 100);
     });
     eventSource.on(event_types.MESSAGE_SENT, () => {
       setTimeout(() => {
