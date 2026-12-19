@@ -3234,6 +3234,8 @@ async function openScrapbookModal(initialTab = "cards") {
       };
     });
 
+    const phHistory = (modal._phHistory ||= []);
+
     body.querySelector("#fsb_c_ph_ai").onclick = async (e) => {
       playSfx("blip");
       const btn = e.currentTarget;
@@ -3241,13 +3243,19 @@ async function openScrapbookModal(initialTab = "cards") {
       btn.textContent = "⏳ 추천 중...";
       try {
         const ch = characters.find((c) => (c.avatar || "") === selectedKey);
+        const curVal = body.querySelector("#fsb_c_ph").value.trim();
+        const avoidList = Array.from(new Set([...phHistory, curVal].filter(Boolean))).slice(-5);
         const prompt = [
-          `캐릭터 '${getDisplayName(entry)}' 채팅방의 메시지 입력창에 띄워둘 짧은 안내 문구(20자 이내, 한국어)를 1개만 작성하세요.`,
+          `캐릭터 '${getDisplayName(entry)}' 채팅방의 메시지 입력창에 띄워둘 짧은 안내 문구(22자 이내, 한국어)를 1개만 작성하세요.`,
           "규칙:",
-          "1) 현재 채팅 장면이 아니라, 아래 캐릭터 시트의 성격과 직업/분위기에만 맞춰 담백하게 쓰세요.",
-          "2) '그녀/그', '차가운 시선', '숨겨진 진실', '은밀한 대화', '~하십시오' 같은 표현은 쓰지 마세요.",
-          `예시: ${getDisplayName(entry)}와 이어갈 이야기...`,
-          `캐릭터 설명: ${(ch?.description || "").slice(0, 450)}`,
+          "1) 아래 캐릭터 시트에서 직업·배경·성격·소품 키워드(예: 무전, 야간, 홍차, 비, 사무실 등)를 1개 자연스럽게 녹여 담백하게 쓰세요.",
+          "2) '~에게 메시지를 보내세요' 같은 밋밋한 기본 문구나 '차가운 시선/숨겨진 진실/은밀한 대화/~하십시오' 같은 오글거리는 말은 절대 금지.",
+          "3) 아래 예시처럼 자연스럽고 센스 있게 변주하세요:",
+          "- 무전 너머로 다음 말을 건네보세요",
+          "- 오늘 밤, 조용히 털어놓을 이야기",
+          "- 식어가는 홍차 옆에서 이어갈 대화",
+          avoidList.length ? `이미 나온 문구(절대 겹치지 않게 다른 각도로 작성): ${avoidList.join(" | ")}` : "",
+          `캐릭터 설명: ${(ch?.description || "").slice(0, 500)}`,
           `성격: ${(ch?.personality || "").slice(0, 250)}`,
           "따옴표나 설명 없이 1줄만 출력:",
         ]
@@ -3255,7 +3263,10 @@ async function openScrapbookModal(initialTab = "cards") {
           .join("\n");
         const rec = await callProfileAI([{ role: "user", content: prompt }], 80);
         const clean = rec.replace(/^["'「]+|["'」]+$/g, "").trim();
-        if (clean) body.querySelector("#fsb_c_ph").value = clean;
+        if (clean) {
+          phHistory.push(clean);
+          body.querySelector("#fsb_c_ph").value = clean;
+        }
         playSfx("flip");
       } catch (err) {
         toastr?.error?.(err?.message || "추천 생성 실패");
