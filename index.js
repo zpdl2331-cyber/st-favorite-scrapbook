@@ -1094,16 +1094,19 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
         : "이 턴은 평범한 전개라서 따로 추천할 명서술이 없어요!"
       : "이 턴에는 추출된 대사가 없어요.";
 
+  const panelHint =
+    waitTab === "dialogue" ? "방금 턴 대사 전체 · 골라 담기" : "AI가 고른 여운 있는 서술";
+
   const panel = old || document.createElement("div");
   panel.id = "fsb_wait_panel";
   panel.innerHTML = `
     <div class="fsb_wait_head">
       <div class="fsb_wait_tabs">
-        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 대사 (${waitData.dialogues.length})</button>
-        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✒️ 명서술 (${narBadgeCount})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 방금 턴 대사 (${waitData.dialogues.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✨ AI 명서술 추천 (${narBadgeCount})</button>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <span class="fsb_hint">방금 턴 명장면 1탭 저장</span>
+        <span class="fsb_hint">${panelHint}</span>
         <button type="button" class="fsb-w-icon-btn" id="fsb_wait_close" title="접기">✕</button>
       </div>
     </div>
@@ -3346,6 +3349,13 @@ jQuery(async () => {
 
   if (eventSource && event_types) {
     eventSource.on(event_types.CHAT_CHANGED, () => {
+      waitPanelOpen = false;
+      inlineTalkOpen = false;
+      waitData = null;
+      waitReactionText = "";
+      waitSavedKeys.clear();
+      document.getElementById("fsb_wait_panel")?.remove();
+      document.getElementById("fsb_inline_talk_panel")?.remove();
       removeGenBadge();
       setTimeout(refreshChatUI, 120);
     });
