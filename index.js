@@ -889,6 +889,25 @@ async function pickBestHighlightIndices(items) {
   return Array.from(new Set(nums)).slice(0, 2);
 }
 
+async function pickStandoutNarrationIndices(narrations) {
+  if (!Array.isArray(narrations) || narrations.length === 0) return [];
+  const numbered = narrations
+    .slice(0, 10)
+    .map((it, i) => `[${i}] ${it.display.slice(0, 180)}`)
+    .join("\n");
+  const prompt = [
+    "아래는 롤플레잉 한 턴의 서술 문단들입니다.",
+    "단순한 행동·상황 묘사(예: 일어났다, 쳐다봤다, 움직였다)만 있으면 억지로 고르지 말고 반드시 NONE만 출력하세요.",
+    "정말 소장할 가치가 있는 뛰어난 비유, 문장력, 깊은 감정선(명서술)이 있을 때만 최대 1~2개 번호를 쉼표로 출력하세요. (예: 2 또는 NONE)",
+    "번호나 NONE 외에 다른 말은 절대 쓰지 마세요.",
+    numbered,
+  ].join("\n");
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 30);
+  if (/NONE|없음/i.test(raw)) return [];
+  const nums = (raw.match(/\d+/g) || []).map((n) => Number(n)).filter((n) => n >= 0 && n < narrations.length);
+  return Array.from(new Set(nums)).slice(0, 2);
+}
+
 async function replyMiniTalk(charKey, userText, talkHistory = []) {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
@@ -1226,7 +1245,7 @@ function extractLastTurnHighlights() {
   const origParas = cleanOrig.split(/\n+/).map((p) => p.trim()).filter(Boolean);
   const transParas = cleanTrans ? cleanTrans.split(/\n+/).map((p) => p.trim()).filter(Boolean) : [];
   const srcParas = transParas.length ? transParas : origParas;
-  const narrationsRaw = [];
+  const narrationCandidates = [];
   srcParas.forEach((p, idx) => {
     // 대사가 섞인 문단은 대사 탭에 맡기고, 순수 서술 위주 문단만 추림
     if (/["“”][^"“”\n]{4,}["“”]/.test(p)) return;
@@ -1242,25 +1261,40 @@ function extractLastTurnHighlights() {
     } else {
       matchedOrig = p;
     }
-    const lenScore = p.length >= 40 && p.length <= 200 ? 3 : p.length <= 280 ? 2 : 1;
-    const moodScore = /(눈|입술|손|심장|숨|목소리|시선|빛|어둠|기억|마음|따뜻|차가|조용|떨|가슴|숨결|미소|눈물)/.test(p) ? 2 : 0;
-    narrationsRaw.push({
+    narrationCandidates.push({
       key: `${lastIdx}:n:${idx}`,
       display: p,
       originalText: matchedOrig,
       translatedText: transParas.length ? p : "",
-      aiPick: false,
-      _score: lenScore + moodScore,
-      _idx: idx,
+      aiPick: true,
     });
   });
 
-  const narrations = narrationsRaw
-    .sort((a, b) => b._score - a._score || a._idx - b._idx)
-    .slice(0, 3)
-    .sort((a, b) => a._idx - b._idx);
+  return {
+    mesid: lastIdx,
+    dialogues,
+    narrationCandidates,
+    narrations: [],
+    narrationStatus: narrationCandidates.length ? "loading" : "empty",
+  };
+}
 
-  return { mesid: lastIdx, dialogues, narrations };
+function evaluateWaitNarrations(data) {
+  if (!data || data.narrationStatus !== "loading") return;
+  const snapshotMesid = data.mesid;
+  pickStandoutNarrationIndices(data.narrationCandidates)
+    .then((idxs) => {
+      if (!waitData || waitData.mesid !== snapshotMesid) return;
+      waitData.narrations = idxs.map((i) => data.narrationCandidates[i]).filter(Boolean);
+      waitData.narrationStatus = waitData.narrations.length ? "done" : "empty";
+      renderMemoryWidget();
+    })
+    .catch(() => {
+      if (!waitData || waitData.mesid !== snapshotMesid) return;
+      waitData.narrations = [];
+      waitData.narrationStatus = "empty";
+      renderMemoryWidget();
+    });
 }
 
 function renderWaitHighlightPanel(widget, charKey, displayName) {
@@ -1270,7 +1304,7 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
     return;
   }
   if (!waitData) waitData = extractLastTurnHighlights();
-  if (!waitData || (!waitData.dialogues.length && !waitData.narrations.length)) {
+  if (!waitData || (!waitData.dialogues.length && !waitData.narrationCandidates?.length)) {
     old?.remove();
     return;
   }
@@ -1279,6 +1313,13 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
     waitTab = "narration";
   }
   const items = waitTab === "dialogue" ? waitData.dialogues : waitData.narrations;
+  const narBadgeCount = waitData.narrationStatus === "loading" ? "…" : waitData.narrations.length;
+  const emptyMsg =
+    waitTab === "narration"
+      ? waitData.narrationStatus === "loading"
+        ? "⏳ 명서술이 있는지 살펴보는 중..."
+        : "이 턴은 평범한 전개라서 따로 추천할 명서술이 없어요!"
+      : "이 턴에는 추출된 대사가 없어요.";
 
   const panel = old || document.createElement("div");
   panel.id = "fsb_wait_panel";
@@ -1286,7 +1327,7 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
     <div class="fsb_wait_head">
       <div class="fsb_wait_tabs">
         <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 대사 (${waitData.dialogues.length})</button>
-        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✒️ 서술 (${waitData.narrations.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✒️ 명서술 (${narBadgeCount})</button>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <span class="fsb_hint">방금 턴 명장면 1탭 저장</span>
@@ -1296,7 +1337,7 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
     <div class="fsb_wait_cards">
       ${
         items.length === 0
-          ? `<div class="fsb_hint" style="padding:8px;">이 턴에는 추출된 항목이 없어요.</div>`
+          ? `<div class="fsb_hint" style="padding:8px;">${emptyMsg}</div>`
           : items
               .map((it) => {
                 const isSaved = waitSavedKeys.has(it.key);
@@ -1479,9 +1520,13 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     if (e.target.closest(".fsb-w-pick-toggle")) {
       e.stopPropagation();
       playSfx("blip");
-      waitData = extractLastTurnHighlights();
+      const fresh = extractLastTurnHighlights();
+      if (!waitData || (fresh && waitData.mesid !== fresh.mesid)) {
+        waitData = fresh;
+      }
       waitPanelOpen = !waitPanelOpen;
       renderWaitHighlightPanel(widget, charKey, displayName);
+      if (waitPanelOpen && waitData) evaluateWaitNarrations(waitData);
       return;
     }
     if (e.target.closest(".fsb-w-talk-toggle")) {
@@ -1568,7 +1613,7 @@ function showGenBadge() {
 
     if (waitData) {
       const snapshotMesid = waitData.mesid;
-      const targetList = waitData.dialogues.length ? waitData.dialogues : waitData.narrations;
+      const targetList = waitData.dialogues;
       if (targetList.length >= 2) {
         pickBestHighlightIndices(targetList)
           .then((idxs) => {
@@ -1580,6 +1625,7 @@ function showGenBadge() {
           })
           .catch(() => {});
       }
+      evaluateWaitNarrations(waitData);
     }
   }
 }
