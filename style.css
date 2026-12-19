@@ -1,4 +1,4 @@
-/* 💖 최애 스크랩북 스타일 */
+/* 🕹️ 픽셀 추억 보관함 스타일 */
 .fsb-settings .fsb-setting-row {
   margin-bottom: 8px;
 }
@@ -21,7 +21,7 @@
   padding: 10px 12px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
+  border: 2px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
   font-size: 0.86em;
   line-height: 1.5;
   display: flex;
@@ -29,7 +29,7 @@
   gap: 4px;
 }
 
-/* 요술봉 메뉴 단일 이모지 정렬 */
+/* 요술봉 메뉴 단일 이모지 */
 #fsb_wand_btn {
   display: flex;
   align-items: center;
@@ -44,22 +44,27 @@
   line-height: 1;
 }
 
-/* 말풍선 💖 버튼 */
+/* 말풍선 💌 버튼 */
 .fsb_scrap_btn {
-  opacity: 0.72;
+  opacity: 0.74;
   transition: transform 0.15s ease, opacity 0.15s ease;
   cursor: pointer;
 }
 .fsb_scrap_btn:hover {
   opacity: 1;
-  transform: scale(1.12);
+  transform: scale(1.14);
 }
 .fsb_scrap_btn.fsb_scraped {
   opacity: 1;
-  filter: drop-shadow(0 0 4px rgba(255, 110, 160, 0.65));
+  filter: drop-shadow(0 0 5px rgba(255, 130, 175, 0.75));
 }
 
-/* 채팅창 상단 추억 위젯 */
+.fsb-pixel-img {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* 채팅창 상단 게임 상태바 / 새 루트 배너 */
 #fsb_memory_widget {
   display: flex;
   align-items: center;
@@ -67,32 +72,34 @@
   gap: 10px;
   margin: 6px 10px 4px 10px;
   padding: 7px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
-  backdrop-filter: blur(6px);
+  border-radius: 8px;
+  background: rgba(24, 20, 34, 0.76);
+  border: 2px solid rgba(255, 170, 205, 0.45);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  color: #f8eff5;
   font-size: 0.84em;
   line-height: 1.35;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: transform 0.12s ease, background 0.15s ease;
 }
 #fsb_memory_widget:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(34, 28, 48, 0.88);
 }
 #fsb_memory_widget .fsb-w-left {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
   flex: 1;
 }
 #fsb_memory_widget .fsb-w-avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
   object-fit: cover;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 140, 180, 0.45);
+  border: 2px solid rgba(255, 175, 210, 0.65);
+  background: rgba(255, 255, 255, 0.08);
 }
 #fsb_memory_widget .fsb-w-info {
   min-width: 0;
@@ -102,14 +109,15 @@
   gap: 2px;
 }
 #fsb_memory_widget .fsb-w-stats {
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: #ffd9ea;
 }
 #fsb_memory_widget .fsb-w-quote {
   font-size: 0.9em;
-  opacity: 0.78;
+  opacity: 0.86;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -117,22 +125,27 @@
 #fsb_memory_widget .fsb-w-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex-shrink: 0;
 }
 #fsb_memory_widget .fsb-w-icon-btn {
-  border: none;
-  background: transparent;
-  color: inherit;
-  opacity: 0.7;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
   cursor: pointer;
-  padding: 4px 6px;
+  padding: 4px 7px;
   border-radius: 6px;
-  font-size: 0.95em;
+  font-size: 0.9em;
+  white-space: nowrap;
 }
 #fsb_memory_widget .fsb-w-icon-btn:hover {
-  opacity: 1;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 150, 195, 0.3);
+}
+#fsb_memory_widget .fsb-w-start-btn {
+  background: #ff7fb2;
+  color: #1f1421;
+  border-color: #ffd1e5;
+  font-weight: 700;
 }
 
 /* 생성 중 상태 배지 */
@@ -144,19 +157,21 @@
   margin: 4px auto 6px auto;
   padding: 6px 14px;
   max-width: calc(100% - 20px);
-  border-radius: 999px;
-  background: rgba(255, 140, 180, 0.14);
-  border: 1px solid rgba(255, 140, 180, 0.35);
+  border-radius: 8px;
+  background: rgba(34, 24, 42, 0.86);
+  border: 2px solid rgba(255, 165, 200, 0.55);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+  color: #ffe2ef;
   font-size: 0.84em;
-  font-weight: 500;
-  animation: fsbPulse 1.8s ease-in-out infinite;
+  font-weight: 600;
+  animation: fsbPulse 1.6s ease-in-out infinite;
 }
 @keyframes fsbPulse {
-  0%, 100% { opacity: 0.78; }
-  50% { opacity: 1; }
+  0%, 100% { opacity: 0.82; transform: translateY(0px); }
+  50% { opacity: 1; transform: translateY(-1px); }
 }
 
-/* 메인 팝업 */
+/* 메인 팝업 & 전체화면 */
 .fsb_modal {
   display: flex;
   flex-direction: column;
@@ -176,7 +191,7 @@ popup.fsb_popup_wide,
 .popup.fsb_popup_wide,
 dialog.fsb_popup_wide {
   width: 96vw !important;
-  max-width: 1100px !important;
+  max-width: 1080px !important;
 }
 .popup:has(.fsb_fullscreen),
 dialog:has(.fsb_fullscreen) {
@@ -200,7 +215,7 @@ dialog:has(.fsb_fullscreen) {
   justify-content: space-between;
   gap: 10px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+  border-bottom: 2px dashed var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
 }
 .fsb_header_left {
   display: flex;
@@ -210,11 +225,13 @@ dialog:has(.fsb_fullscreen) {
   flex: 1;
 }
 .fsb_char_avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  border-radius: 8px;
   object-fit: cover;
-  border: 2px solid rgba(255, 140, 180, 0.55);
+  border: 2px solid rgba(255, 150, 195, 0.65);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+  background: rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
 }
 .fsb_header_meta {
@@ -226,11 +243,11 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_char_select {
   max-width: 240px;
-  font-weight: 600;
+  font-weight: 700;
 }
 .fsb_sub_stats {
   font-size: 0.82em;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 .fsb_header_right {
   display: flex;
@@ -247,15 +264,142 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_tab_btn {
   padding: 7px 13px !important;
-  border-radius: 999px !important;
+  border-radius: 8px !important;
   font-size: 0.9em;
-  opacity: 0.78;
+  opacity: 0.8;
+  border: 2px solid transparent !important;
 }
 .fsb_tab_btn.active {
   opacity: 1;
-  background: rgba(255, 130, 175, 0.22) !important;
-  border-color: rgba(255, 130, 175, 0.65) !important;
+  background: rgba(255, 140, 185, 0.22) !important;
+  border-color: rgba(255, 140, 185, 0.72) !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+  font-weight: 700;
+}
+
+/* 미연시 게임 시뮬레이션 무대 */
+.fsb_vn_stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(32, 24, 46, 0.92), rgba(20, 16, 28, 0.96));
+  border: 3px solid rgba(255, 175, 210, 0.58);
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.4);
+  color: #fdf6fa;
+}
+.fsb_vn_top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84em;
+  opacity: 0.9;
+}
+.fsb_vn_badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(255, 130, 180, 0.24);
+  border: 1px solid rgba(255, 170, 205, 0.5);
+  font-weight: 700;
+  color: #ffd9ea;
+}
+.fsb_vn_portrait_box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 14px;
+  border-radius: 10px;
+  background: radial-gradient(circle at center, rgba(255, 170, 210, 0.14), rgba(0, 0, 0, 0.22));
+  border: 2px dashed rgba(255, 255, 255, 0.16);
+  flex-wrap: wrap;
+}
+.fsb_vn_sprite_frame {
+  width: 112px;
+  height: 112px;
+  border-radius: 10px;
+  border: 3px solid rgba(255, 185, 215, 0.72);
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.05) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+.fsb_vn_sprite_frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.fsb_vn_dialogue {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(12, 10, 18, 0.78);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  line-height: 1.6;
+  font-size: 0.96em;
+}
+.fsb_vn_speaker {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 9px;
+  border-radius: 5px;
+  background: #ff86b6;
+  color: #1c101d;
+  font-weight: 800;
+  font-size: 0.85em;
+}
+.fsb_vn_choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fsb_vn_choice_btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 8px;
+  width: 100% !important;
+  text-align: left !important;
+  padding: 10px 14px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 2px solid rgba(255, 185, 215, 0.38) !important;
+  color: #fff !important;
   font-weight: 600;
+  white-space: normal !important;
+  transition: transform 0.1s ease, background 0.12s ease !important;
+}
+.fsb_vn_choice_btn:hover {
+  background: rgba(255, 130, 180, 0.26) !important;
+  border-color: #ffb8d6 !important;
+  transform: translateX(3px);
+}
+
+/* 파츠 커스터마이징 칩 */
+.fsb_part_grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.fsb_color_dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+.fsb_color_dot.active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px #ff7fb2;
+  transform: scale(1.1);
 }
 
 /* 필터 & 검색 */
@@ -273,21 +417,21 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_chip {
   padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.18));
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: 6px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+  background: rgba(255, 255, 255, 0.05);
   font-size: 0.82em;
   cursor: pointer;
   white-space: nowrap;
 }
 .fsb_chip.active {
-  background: rgba(255, 130, 175, 0.22);
-  border-color: rgba(255, 130, 175, 0.7);
-  font-weight: 600;
+  background: rgba(255, 130, 175, 0.24);
+  border-color: rgba(255, 130, 175, 0.78);
+  font-weight: 700;
 }
 .fsb_search_input {
-  max-width: 220px;
-  min-width: 140px;
+  max-width: 210px;
+  min-width: 130px;
 }
 
 /* 포토카드 그리드 */
@@ -301,10 +445,10 @@ dialog:has(.fsb_fullscreen) {
   flex-direction: column;
   gap: 8px;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  border: 2px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.18));
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
 }
 .fsb_card_top {
   display: flex;
@@ -312,18 +456,18 @@ dialog:has(.fsb_fullscreen) {
   justify-content: space-between;
   gap: 8px;
   font-size: 0.8em;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 .fsb_card_author {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-weight: 600;
+  gap: 7px;
+  font-weight: 700;
 }
 .fsb_card_author img {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
   object-fit: cover;
 }
 .fsb_card_body {
@@ -331,9 +475,9 @@ dialog:has(.fsb_fullscreen) {
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.16);
-  border-left: 3px solid rgba(255, 140, 180, 0.7);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  border-left: 3px solid rgba(255, 140, 180, 0.78);
   white-space: pre-wrap;
   word-break: break-word;
   font-size: 0.92em;
@@ -343,15 +487,15 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_card_trans {
   padding-top: 6px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.15);
+  border-top: 1px dashed rgba(255, 255, 255, 0.16);
   font-size: 0.95em;
-  opacity: 0.94;
+  opacity: 0.95;
 }
 .fsb_card_memo {
   font-size: 0.85em;
   padding: 6px 9px;
-  border-radius: 8px;
-  background: rgba(255, 180, 205, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 180, 205, 0.1);
   font-style: italic;
 }
 .fsb_card_tags {
@@ -362,8 +506,8 @@ dialog:has(.fsb_fullscreen) {
 .fsb_card_tag {
   font-size: 0.78em;
   padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 140, 180, 0.16);
+  border-radius: 5px;
+  background: rgba(255, 140, 180, 0.18);
 }
 .fsb_card_actions {
   display: flex;
@@ -386,15 +530,15 @@ dialog:has(.fsb_fullscreen) {
   font-size: 0.82em !important;
 }
 
-/* 커스텀 탭 */
+/* 커스텀 & 공용 섹션 */
 .fsb_section_box {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+  border: 2px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
 }
 .fsb_field {
   display: flex;
@@ -407,7 +551,7 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_hint {
   font-size: 0.8em;
-  opacity: 0.75;
+  opacity: 0.78;
 }
 
 /* 스크랩 저장 팝업 */
@@ -436,7 +580,7 @@ dialog:has(.fsb_fullscreen) {
 .fsb_empty_state {
   text-align: center;
   padding: 28px 14px;
-  opacity: 0.75;
+  opacity: 0.8;
   line-height: 1.6;
 }
 

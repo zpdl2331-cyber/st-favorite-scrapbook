@@ -1,11 +1,11 @@
 {
-  "display_name": "💖 최애 스크랩북",
+  "display_name": "🕹️ 픽셀 추억 보관함",
   "loading_order": 100,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "style.css",
   "author": "zpdl2331-cyber",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "homePage": "https://github.com/zpdl2331-cyber/st-favorite-scrapbook"
 }
