@@ -1277,16 +1277,20 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
         : "이 턴은 평범한 전개라서 따로 추천할 명서술이 없어요!"
       : "이 턴에는 추출된 대사가 없어요.";
 
+  const panelHint =
+    waitTab === "dialogue" ? "방금 턴 대사 전체 · 눌러서 전문 보기/담기" : "AI가 여운 있는 문장만 골라 추천해요";
+
   const panel = old || document.createElement("div");
   panel.id = "fsb_wait_panel";
   panel.innerHTML = `
     <div class="fsb_wait_head">
       <div class="fsb_wait_tabs">
-        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 대사 (${waitData.dialogues.length})</button>
-        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✨ 명서술 추천 (${narBadgeCount})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 대사 전체 (${waitData.dialogues.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✨ AI 명서술 추천 (${narBadgeCount})</button>
       </div>
       <button type="button" class="fsb-w-icon-btn" id="fsb_wait_close" title="접기">✕</button>
     </div>
+    <div class="fsb_hint" style="font-size:0.73em;line-height:1.2;margin-top:-2px;">${panelHint}</div>
     <div class="fsb_wait_cards">
       ${
         items.length === 0
@@ -1399,6 +1403,13 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
   const panel = old || document.createElement("div");
   panel.id = "fsb_inline_talk_panel";
   panel.innerHTML = `
+    <div class="fsb_mini_talk_head">
+      <span>💬 미니토크 ${history.length > 0 ? `(${history.length})` : ""}</span>
+      <div style="display:flex;align-items:center;gap:4px;">
+        ${history.length > 0 ? `<button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
+        <button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_close" title="미니토크 닫기">✕</button>
+      </div>
+    </div>
     ${
       history.length > 0
         ? `<div class="fsb_talk_log" id="fsb_w_talk_log">
@@ -1412,13 +1423,20 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
         : ""
     }
     <div class="fsb_talk_input_row">
-      <input id="fsb_w_talk_input" class="text_pole" type="text" placeholder="여기서 바로 ${escapeHtml(displayName)}에게 말 걸기 (본편 반영 X)" style="flex:1;" />
+      <input id="fsb_w_talk_input" class="text_pole" type="text" placeholder="여기서 바로 말 걸기 (본편 반영 X)" style="flex:1;" />
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_w_talk_send">전송</button>
-      ${history.length > 0 ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_w_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
     </div>
   `;
   if (!old) {
     widget.parentElement.insertBefore(panel, widget.nextSibling);
+  }
+  const closeBtn = panel.querySelector("#fsb_w_talk_close");
+  if (closeBtn) {
+    closeBtn.onclick = () => {
+      playSfx("blip");
+      inlineTalkOpen = false;
+      panel.remove();
+    };
   }
   const logEl = panel.querySelector("#fsb_w_talk_log");
   if (logEl) logEl.scrollTop = logEl.scrollHeight;
@@ -2386,6 +2404,7 @@ async function openScrapbookModal(initialTab = "cards") {
   let activeTag = "전체";
   let searchQuery = "";
   let isFullscreen = false;
+  let modalTalkOpen = false;
 
   const modal = document.createElement("div");
   modal.className = "fsb_modal";
@@ -2453,23 +2472,31 @@ async function openScrapbookModal(initialTab = "cards") {
       </div>
 
       <div class="fsb_mini_talk_box">
+        <div class="fsb_mini_talk_head" id="fsb_modal_talk_toggle" style="cursor:pointer;">
+          <span>💬 미니토크 ${talkHistory.length > 0 ? `(${talkHistory.length})` : ""}</span>
+          <span style="font-size:0.85em;opacity:0.8;">${modalTalkOpen ? "▲ 접기" : "▼ 펼치기"}</span>
+        </div>
         ${
-          talkHistory.length > 0
-            ? `<div class="fsb_talk_log" id="fsb_talk_log">
-                ${talkHistory
-                  .slice(-6)
-                  .map(
-                    (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
-                  )
-                  .join("")}
+          modalTalkOpen
+            ? `${
+                talkHistory.length > 0
+                  ? `<div class="fsb_talk_log" id="fsb_talk_log">
+                      ${talkHistory
+                        .slice(-6)
+                        .map(
+                          (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
+                        )
+                        .join("")}
+                    </div>`
+                  : ""
+              }
+              <div class="fsb_talk_input_row">
+                <input id="fsb_talk_input" class="text_pole" type="text" placeholder="여기서 바로 말 걸기 (본편 반영 X)" style="flex:1;" />
+                <button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_send">전송</button>
+                ${talkHistory.length > 0 ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
               </div>`
             : ""
         }
-        <div class="fsb_talk_input_row">
-          <input id="fsb_talk_input" class="text_pole" type="text" placeholder="기다리는 동안 ${escapeHtml(displayName)}에게 짧게 말 걸기 (본편 RP엔 반영 안 됨)" style="flex:1;" />
-          <button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_send">전송</button>
-          ${talkHistory.length > 0 ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
-        </div>
       </div>
 
       <div class="fsb_tabs">
@@ -2570,6 +2597,15 @@ async function openScrapbookModal(initialTab = "cards") {
     const wBtnEl = modal.querySelector("#fsb_modal_whisper_btn");
     if (wBtnEl) wBtnEl.onclick = triggerWhisper;
 
+    const talkToggleBtn = modal.querySelector("#fsb_modal_talk_toggle");
+    if (talkToggleBtn) {
+      talkToggleBtn.onclick = () => {
+        playSfx("blip");
+        modalTalkOpen = !modalTalkOpen;
+        renderModal();
+        if (modalTalkOpen) modal.querySelector("#fsb_talk_input")?.focus();
+      };
+    }
     const talkInput = modal.querySelector("#fsb_talk_input");
     const talkSend = modal.querySelector("#fsb_talk_send");
     const talkClear = modal.querySelector("#fsb_talk_clear");
