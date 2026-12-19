@@ -50,7 +50,7 @@ function getSfxDestination() {
   if (!audioCtx) return null;
   if (!sfxLimiterNode || sfxLimiterNode.context !== audioCtx) {
     sfxLimiterNode = audioCtx.createDynamicsCompressor();
-    sfxLimiterNode.threshold.setValueAtTime(-10, audioCtx.currentTime);
+    sfxLimiterNode.threshold.setValueAtTime(-14, audioCtx.currentTime);
     sfxLimiterNode.knee.setValueAtTime(12, audioCtx.currentTime);
     sfxLimiterNode.ratio.setValueAtTime(8, audioCtx.currentTime);
     sfxLimiterNode.attack.setValueAtTime(0.003, audioCtx.currentTime);
@@ -95,9 +95,10 @@ function analyzeAudioSample(buffer, fileName) {
     sumSq += data[i] * data[i];
   }
   const rms = Math.sqrt(sumSq / count) || 0.04;
-  const targetRms = fileName === "type.mp3" ? 0.18 : 0.24;
-  const maxSafeGain = peak > 0 ? 1.8 / peak : 2.5;
-  const gainVal = Math.min(3.2, Math.min(maxSafeGain, Math.max(0.35, targetRms / rms)));
+  // 깜짝 놀라지 않도록 은은하고 포근한 ASMR 볼륨으로 평준화
+  const targetRms = fileName === "type.mp3" ? 0.075 : 0.105;
+  const maxSafeGain = peak > 0 ? 0.9 / peak : 1.4;
+  const gainVal = Math.min(1.6, Math.min(maxSafeGain, Math.max(0.18, targetRms / rms)));
 
   return { buffer, startSec, durSec, gainVal };
 }
@@ -183,7 +184,7 @@ function saveStore(store) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch (e) {
-    console.warn("[픽셀 추억 보관함] 저장 공간 부족:", e);
+    console.warn("[정실노트] 저장 공간 부족:", e);
     toastr?.warning?.("브라우저 저장 공간이 부족해 일부 저장에 실패했습니다.");
   }
 }
@@ -203,8 +204,6 @@ function getCharEntry(store, charKey) {
       nickname: "",
       placeholder: "",
       placeholderRotate: true,
-      setupDone: false,
-      setupSkipped: false,
       badgeMode: "both", // emoji | photo | both
       selectedPhotoId: "",
       totalTurnsSeen: 0,
@@ -832,41 +831,7 @@ function renderMemoryWidget() {
 
   const widget = existing || document.createElement("div");
   widget.id = "fsb_memory_widget";
-  widget.className = entry.setupDone ? `fsb-mood-${entry.currentMood || "normal"}` : "";
-
-  if (!entry.setupDone && !entry.setupSkipped) {
-    widget.title = "정실노트 첫 페이지 열기";
-    widget.innerHTML = `
-      <div class="fsb-w-left">
-        ${leftBadgeHtml}
-        <div class="fsb-w-info">
-          <div class="fsb-w-stats">[💌 정실노트] ${escapeHtml(displayName)}의 노트를 여시겠어요?</div>
-          <div class="fsb-w-quote">호칭 &amp; 사진·뱃지 스타일 고르기 (10초 컷)</div>
-        </div>
-      </div>
-      <div class="fsb-w-actions">
-        <button type="button" class="fsb-w-icon-btn fsb-w-start-btn" title="노트 열기">▶ 시작하기</button>
-        <button type="button" class="fsb-w-icon-btn fsb-w-skip" title="이 캐릭터는 건너뛰기">건너뛰기</button>
-      </div>
-    `;
-    if (!existing) chatEl.parentElement.insertBefore(widget, chatEl);
-
-    widget.onclick = (e) => {
-      if (e.target.closest(".fsb-w-skip")) {
-        e.stopPropagation();
-        playSfx("blip");
-        const st = loadStore();
-        const en = getCharEntry(st, charKey);
-        en.setupSkipped = true;
-        saveStore(st);
-        renderMemoryWidget();
-        return;
-      }
-      playSfx("open");
-      openScrapbookModal("intro");
-    };
-    return;
-  }
+  widget.className = `fsb-mood-${entry.currentMood || "normal"}`;
 
   let quoteHtml = "마음에 남는 대사 옆 💌 버튼으로 순간을 간직해보세요";
   if (isGeneratingNow && waitReactionText) {
@@ -2244,169 +2209,15 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
-  let activeTab = initialTab; // cards | custom | intro
+  let activeTab = initialTab === "diary" || initialTab === "custom" ? initialTab : "cards"; // cards | diary | custom
   let diarySubTab = "diary"; // diary | pov | timeline
   const expandedCards = new Set();
-  let introStep = 0; // 0: 타이틀 | 1: 이름 | 2: 도트 캐릭터 | 3: 방 분위기 | 4: 완료
   let activeTag = "전체";
   let searchQuery = "";
   let isFullscreen = false;
-  let twTimer = null;
-
-  function runTypewriter(el, text) {
-    if (twTimer) clearInterval(twTimer);
-    if (!el) return;
-    const chars = Array.from(text);
-    let idx = 0;
-    el.textContent = "";
-    twTimer = setInterval(() => {
-      if (!document.body.contains(el) || idx >= chars.length) {
-        clearInterval(twTimer);
-        twTimer = null;
-        return;
-      }
-      el.textContent += chars[idx];
-      if (idx % 3 === 0) playSfx("type");
-      idx += 1;
-    }, 22);
-    el.parentElement.onclick = () => {
-      if (twTimer) {
-        clearInterval(twTimer);
-        twTimer = null;
-        el.textContent = text;
-      }
-    };
-  }
 
   const modal = document.createElement("div");
   modal.className = "fsb_modal";
-
-  function renderChibiEditor(container, entry, onChange) {
-    const cfg = entry.chibiConfig || { ...DEFAULT_CHIBI };
-    const previewUrl = renderChibiToDataUrl(cfg);
-
-    container.innerHTML = `
-      <div class="fsb_vn_portrait_box">
-        <div class="fsb_vn_sprite_frame">
-          <img id="fsb_chibi_preview" class="fsb-pixel-img" src="${previewUrl}" alt="SD 픽셀 캐릭터" />
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:220px;">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_chibi_ai_btn">✨ 시트 보고 AI 자동 조립</button>
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_chibi_rand_btn">🎲 랜덤 뽑기</button>
-          </div>
-          <div class="fsb_field">
-            <label>피부톤</label>
-            <div class="fsb_part_grid">
-              ${CHIBI_SKINS.map(
-                (sk) => `<span class="fsb_color_dot ${cfg.skin === sk.id ? "active" : ""}" data-part="skin" data-val="${sk.id}" title="${sk.name}" style="background:${sk.base};"></span>`
-              ).join("")}
-            </div>
-          </div>
-          <div class="fsb_field">
-            <label>머리색</label>
-            <div class="fsb_part_grid">
-              ${CHIBI_HAIR_COLORS.map(
-                (hc) => `<span class="fsb_color_dot ${cfg.hairColor === hc.id ? "active" : ""}" data-part="hairColor" data-val="${hc.id}" title="${hc.name}" style="background:${hc.base};"></span>`
-              ).join("")}
-            </div>
-          </div>
-          <div class="fsb_field">
-            <label>눈 색 &amp; 눈매</label>
-            <div class="fsb_part_grid">
-              ${CHIBI_EYE_COLORS.map(
-                (ec) => `<span class="fsb_color_dot ${cfg.eyeColor === ec.id ? "active" : ""}" data-part="eyeColor" data-val="${ec.id}" title="${ec.name}" style="background:${ec.color};"></span>`
-              ).join("")}
-              <span class="fsb_chip ${cfg.eyeMood === "cool" ? "active" : ""}" data-part="eyeMood" data-val="cool">시크</span>
-              <span class="fsb_chip ${cfg.eyeMood === "sweet" ? "active" : ""}" data-part="eyeMood" data-val="sweet">다정</span>
-            </div>
-          </div>
-          <div class="fsb_field">
-            <label>헤어 스타일</label>
-            <div class="fsb_part_grid">
-              ${CHIBI_HAIR_STYLES.map(
-                (hs) => `<span class="fsb_chip ${cfg.hairStyle === hs.id ? "active" : ""}" data-part="hairStyle" data-val="${hs.id}">${hs.name}</span>`
-              ).join("")}
-            </div>
-          </div>
-          <div class="fsb_field">
-            <label>의상</label>
-            <div class="fsb_part_grid">
-              ${CHIBI_OUTFITS.map(
-                (of) => `<span class="fsb_chip ${cfg.outfit === of.id ? "active" : ""}" data-part="outfit" data-val="${of.id}">${of.name}</span>`
-              ).join("")}
-            </div>
-          </div>
-          <div class="fsb_field">
-            <label>소품·포인트</label>
-            <div class="fsb_part_grid">
-              ${CHIBI_PROPS.map(
-                (pr) => `<span class="fsb_chip ${cfg.prop === pr.id ? "active" : ""}" data-part="prop" data-val="${pr.id}">${pr.name}</span>`
-              ).join("")}
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-
-    container.querySelectorAll("[data-part]").forEach((el) => {
-      el.onclick = () => {
-        playSfx("blip");
-        const part = el.getAttribute("data-part");
-        const val = el.getAttribute("data-val");
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        en.pixelMode = "chibi";
-        en.chibiConfig = { ...(en.chibiConfig || DEFAULT_CHIBI), [part]: val };
-        saveStore(st);
-        onChange();
-      };
-    });
-
-    container.querySelector("#fsb_chibi_rand_btn").onclick = () => {
-      playSfx("next");
-      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)].id;
-      const st = loadStore();
-      const en = getCharEntry(st, selectedKey);
-      en.pixelMode = "chibi";
-      en.chibiConfig = {
-        skin: pick(CHIBI_SKINS),
-        hairColor: pick(CHIBI_HAIR_COLORS),
-        hairStyle: pick(CHIBI_HAIR_STYLES),
-        eyeColor: pick(CHIBI_EYE_COLORS),
-        eyeMood: Math.random() > 0.5 ? "cool" : "sweet",
-        outfit: pick(CHIBI_OUTFITS),
-        prop: pick(CHIBI_PROPS),
-      };
-      saveStore(st);
-      onChange();
-    };
-
-    container.querySelector("#fsb_chibi_ai_btn").onclick = async (e) => {
-      playSfx("blip");
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = "⏳ 분석 중...";
-      try {
-        const rec = await aiRecommendAll(selectedKey);
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        en.pixelMode = "chibi";
-        if (rec.chibi && typeof rec.chibi === "object") {
-          en.chibiConfig = { ...DEFAULT_CHIBI, ...rec.chibi };
-        }
-        saveStore(st);
-        playSfx("save");
-        toastr?.success?.("캐릭터 시트에 맞춰 도트 인형을 조립했어요!");
-        onChange();
-      } catch (err) {
-        toastr?.error?.(err?.message || "자동 조립에 실패했습니다.");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "✨ 시트 보고 AI 자동 조립";
-      }
-    };
-  }
 
   function renderModal() {
     const latestStore = loadStore();
@@ -2490,7 +2301,6 @@ async function openScrapbookModal(initialTab = "cards") {
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">📸 스크랩북 (${scraps.length})</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">📖 일기·독백 (${(entry.diaries || []).length})</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">🖼️ 프사·갤러리</button>
-        ${!entry.setupDone ? `<button type="button" class="menu_button fsb_tab_btn ${activeTab === "intro" ? "active" : ""}" data-tab="intro">📖 첫 페이지</button>` : ""}
       </div>
 
       <div id="fsb_tab_body"></div>
@@ -2501,7 +2311,6 @@ async function openScrapbookModal(initialTab = "cards") {
       selectedKey = e.target.value;
       activeTag = "전체";
       searchQuery = "";
-      introStep = 1;
       renderModal();
     };
 
@@ -2529,10 +2338,9 @@ async function openScrapbookModal(initialTab = "cards") {
       widgetHiddenSession = false;
       renderMemoryWidget();
       injectMessageButtons();
-      activeTab = "intro";
-      introStep = 0;
+      activeTab = "cards";
       playSfx("next");
-      toastr?.success?.("초기화 완료! 첫 페이지부터 다시 시작할 수 있어요.");
+      toastr?.success?.("초기화 완료! 노트를 새로 비웠어요.");
       renderModal();
     };
 
@@ -2616,16 +2424,13 @@ async function openScrapbookModal(initialTab = "cards") {
       btn.onclick = () => {
         playSfx("flip");
         activeTab = btn.getAttribute("data-tab");
-        if (activeTab === "intro") introStep = 0;
         renderModal();
       };
     });
 
     const body = modal.querySelector("#fsb_tab_body");
 
-    if (activeTab === "intro") {
-      renderIntroStage(body, entry, visualUrl);
-    } else if (activeTab === "cards") {
+    if (activeTab === "cards") {
       renderCardsTab(body, entry, displayName, visualUrl, scraps, allTags, filtered);
     } else if (activeTab === "diary") {
       renderDiaryTab(body, entry, displayName);
@@ -2640,7 +2445,6 @@ async function openScrapbookModal(initialTab = "cards") {
     const povOnly = diaries.filter((d) => d.kind === "pov");
     const timeline = [
       ...(entry.scraps || []).map((s) => ({ ts: s.createdAt, label: "💌 명장면", text: s.translatedText || s.originalText || "" })),
-      ...(entry.items || []).map((i) => ({ ts: i.createdAt, label: `${i.emoji || "🎁"} 기념품`, text: `${i.name}${i.desc ? ` — ${i.desc}` : ""}` })),
       ...diaries.map((d) => ({
         ts: d.createdAt,
         label: d.kind === "letter" ? "💌 기념 편지" : d.kind === "pov" ? "🪞 내면 독백" : "📖 비밀 일기",
@@ -2658,7 +2462,7 @@ async function openScrapbookModal(initialTab = "cards") {
         <div class="fsb_photocard fsb_diary_card" data-did="${escapeHtml(d.id)}" style="padding:10px 11px;">
           <div class="fsb_card_top">
             <b>${icon} ${escapeHtml(cleanTitle)}</b>
-            <span>LV.${d.turn || 0} · ${formatDateKo(d.createdAt)}</span>
+            <span>${d.turn ? `${d.turn}턴 · ` : ""}${formatDateKo(d.createdAt)}</span>
           </div>
           ${d.tags?.length ? `<div class="fsb_card_tags">${d.tags.map((t) => `<span class="fsb_card_tag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
           <div class="fsb_diary_content ${isLong && !isExp ? "compact" : ""}">${escapeHtml(cleanContent)}</div>
@@ -2860,140 +2664,6 @@ async function openScrapbookModal(initialTab = "cards") {
     });
   }
 
-  function renderIntroStage(body, entry, visualUrl) {
-    const displayName = getDisplayName(entry);
-    body.innerHTML = `<div class="fsb_vn_stage" id="fsb_vn_stage"></div>`;
-    const stage = body.querySelector("#fsb_vn_stage");
-
-    if (introStep === 0) {
-      stage.innerHTML = `
-        <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">FIRST PAGE · ${escapeHtml(entry.name)}</span>
-          <span class="fsb_vn_hearts">💌 정실노트</span>
-        </div>
-        <div class="fsb_vn_title_screen">
-          <div class="fsb_vn_sprite_frame">
-            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "💌"}
-          </div>
-          <div class="fsb_vn_title_logo">${escapeHtml(entry.name)}의 정실노트</div>
-          <div style="font-size:0.9em;opacity:0.86;">명대사, 내면 독백, 사진까지 한곳에 모아두는 나만의 노트입니다.</div>
-          <button type="button" class="menu_button fsb_vn_choice_btn fsb_vn_press_start" id="fsb_s0_start" style="max-width:260px;justify-content:center !important;">📖 노트 첫 페이지 열기</button>
-        </div>
-      `;
-      stage.querySelector("#fsb_s0_start").onclick = () => {
-        playSfx("open");
-        introStep = 1;
-        renderModal();
-      };
-      return;
-    }
-
-    if (introStep === 1) {
-      stage.innerHTML = `
-        <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 1 / 2 · 호칭 정하기</span>
-          <span class="fsb_vn_hearts">♥♡</span>
-        </div>
-        <div class="fsb_vn_portrait_box">
-          <div class="fsb_vn_sprite_frame">
-            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "💌"}
-          </div>
-        </div>
-        <div class="fsb_vn_dialogue">
-          <div class="fsb_vn_speaker">${escapeHtml(entry.name)}</div>
-          <div id="fsb_tw_text"></div>
-        </div>
-        <div class="fsb_field">
-          <input id="fsb_in_nick" class="text_pole" type="text" value="${escapeHtml(entry.nickname || "")}" placeholder="원래 이름(${escapeHtml(entry.name)})을 쓰려면 비워두셔도 돼요" />
-        </div>
-        <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s1_next">▶ 다음 단계로 →</button>
-        </div>
-      `;
-      runTypewriter(
-        stage.querySelector("#fsb_tw_text"),
-        `"이 노트에 적힐 내 이름(호칭)을 정해줘. 비워두면 원래 이름으로 남을게."`
-      );
-      stage.querySelector("#fsb_s1_next").onclick = () => {
-        playSfx("flip");
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        en.nickname = stage.querySelector("#fsb_in_nick").value.trim();
-        saveStore(st);
-        introStep = 2;
-        renderModal();
-      };
-    } else {
-      stage.innerHTML = `
-        <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 2 / 2 · 사진 &amp; 상단 바 표시</span>
-          <span class="fsb_vn_hearts">♥♥</span>
-        </div>
-        <div class="fsb_vn_portrait_box">
-          <div class="fsb_vn_sprite_frame">
-            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "📷"}
-          </div>
-        </div>
-        <div class="fsb_field">
-          <label>상단 바 왼쪽에 보여줄 스타일</label>
-          <div class="fsb_btn_row">
-            <button type="button" class="menu_button fsb_mini_btn fsb_s2_bmode ${entry.badgeMode === "both" ? "active" : ""}" data-bm="both">🖼️+😊 사진+감정</button>
-            <button type="button" class="menu_button fsb_mini_btn fsb_s2_bmode ${entry.badgeMode === "photo" ? "active" : ""}" data-bm="photo">🖼️ 사진만</button>
-            <button type="button" class="menu_button fsb_mini_btn fsb_s2_bmode ${entry.badgeMode === "emoji" ? "active" : ""}" data-bm="emoji">😊 감정 이모지만</button>
-          </div>
-        </div>
-        <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_upload">▶ 📁 내 앨범에서 사진 추가하기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_finish" style="border-color: rgba(255,140,185,0.85) !important;">▶ 💌 정실노트 시작하기!</button>
-        </div>
-      `;
-
-      stage.querySelectorAll(".fsb_s2_bmode").forEach((btn) => {
-        btn.onclick = () => {
-          playSfx("blip");
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.badgeMode = btn.getAttribute("data-bm");
-          saveStore(st);
-          renderModal();
-        };
-      });
-
-      stage.querySelector("#fsb_s2_upload").onclick = async () => {
-        playSfx("blip");
-        const files = await pickImageFilesSafe({ multiple: false });
-        const file = files[0];
-        if (!file) return;
-        try {
-          const dataUrl = await fileToCleanDataUrl(file);
-          const saved = await addGalleryPhoto(selectedKey, dataUrl);
-          activePhotoCache.set(selectedKey, { photoId: saved.id, dataUrl: saved.dataUrl });
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.selectedPhotoId = saved.id;
-          saveStore(st);
-          playSfx("save");
-          renderModal();
-        } catch (err) {
-          toastr?.error?.(err?.message || "사진 불러오기 실패");
-        }
-      };
-
-      stage.querySelector("#fsb_s2_finish").onclick = () => {
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        en.setupDone = true;
-        en.setupSkipped = false;
-        saveStore(st);
-        playSfx("save");
-        renderMemoryWidget();
-        activeTab = "cards";
-        renderModal();
-        toastr?.success?.(`${displayName}의 정실노트가 열렸어요!`);
-      };
-    }
-  }
-
   function renderCardsTab(body, entry, displayName, visualUrl, scraps, allTags, filtered) {
     body.innerHTML = `
       <div class="fsb_filter_bar" style="margin-bottom:10px;">
@@ -3105,7 +2775,6 @@ async function openScrapbookModal(initialTab = "cards") {
       <div class="fsb_section_box">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <b>🖼️ ${escapeHtml(getDisplayName(entry))} 사진 갤러리 (${photos.length}/${MAX_PHOTOS_PER_CHAR})</b>
-          <button type="button" class="menu_button fsb_mini_btn" id="fsb_replay_intro">📖 첫 페이지 다시 열기</button>
         </div>
 
         <div class="fsb_gallery_stage">
@@ -3187,12 +2856,6 @@ async function openScrapbookModal(initialTab = "cards") {
       renderModal();
     };
 
-    body.querySelector("#fsb_replay_intro").onclick = () => {
-      playSfx("open");
-      activeTab = "intro";
-      introStep = 0;
-      renderModal();
-    };
     body.querySelector("#fsb_p_default").onclick = () => {
       playSfx("blip");
       selectPhoto("");
@@ -3313,7 +2976,6 @@ async function openScrapbookModal(initialTab = "cards") {
     body.querySelector("#fsb_c_save").onclick = () => {
       const st = loadStore();
       const en = getCharEntry(st, selectedKey);
-      en.setupDone = true;
       en.nickname = body.querySelector("#fsb_c_nick").value.trim();
       en.placeholder = body.querySelector("#fsb_c_ph").value.trim();
       en.placeholderRotate = body.querySelector("#fsb_c_ph_rotate").checked;
