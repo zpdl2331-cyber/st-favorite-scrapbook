@@ -25,6 +25,30 @@ const DEFAULT_SETTINGS = {
 
 const PRESET_TAGS = ["#심쿵", "#명대사", "#명서술", "#감정선", "#긴장감", "#웃참"];
 
+const TAROT_DECK = [
+  { icon: "🌙", name: "THE MOON", keyword: "비밀·은밀한 시선", hint: "말 대신 잠깐 침묵하며 상대의 눈치를 살펴보세요." },
+  { icon: "🔥", name: "THE DEVIL", keyword: "유혹·도발", hint: "조금은 대담하게 한 걸음 더 다가가 도발해 보세요." },
+  { icon: "🌹", name: "THE LOVERS", keyword: "다정함·설렘", hint: "평소보다 조금 솔직하고 다정한 한마디를 건네보세요." },
+  { icon: "🗡️", name: "THE TOWER", keyword: "긴장·돌발 상황", hint: "예상치 못한 작은 행동으로 분위기를 흔들어 보세요." },
+  { icon: "🕯️", name: "THE HERMIT", keyword: "고독·속마음", hint: "혼자만의 작은 버릇이나 속마음을 슬쩍 내비쳐 보세요." },
+  { icon: "⭐", name: "THE STAR", keyword: "희망·위로", hint: "지친 상대를 향해 조용한 위로의 제스처를 건네보세요." },
+  { icon: "👑", name: "THE EMPEROR", keyword: "주도권·카리스마", hint: "이번 턴엔 물러서지 말고 먼저 주도권을 쥐어보세요." },
+  { icon: "🎭", name: "THE FOOL", keyword: "장난·예측불가", hint: "진지한 분위기 속에서 의외의 가벼운 농담을 던져보세요." },
+  { icon: "💎", name: "THE EMPRESS", keyword: "호의·선물", hint: "아끼는 물건이나 소지품에 얽힌 이야기를 꺼내보세요." },
+  { icon: "⏳", name: "THE WHEEL", keyword: "과거 회상·운명", hint: "예전에 함께 겪었던 순간을 살짝 떠올려 보세요." },
+];
+
+const ACHIEVEMENTS = [
+  { id: "first_route", icon: "🌱", title: "운명의 시작", desc: "프롤로그 루트 세팅 완료" },
+  { id: "first_scrap", icon: "💌", title: "첫 번째 기억", desc: "명장면 포토카드 1개 저장" },
+  { id: "collector_5", icon: "📚", title: "문장 수집가", desc: "명장면 포토카드 5개 저장" },
+  { id: "item_1", icon: "🎁", title: "소중한 징표", desc: "추억의 물건 1개 이상 간직" },
+  { id: "tarot_3", icon: "🔮", title: "운명의 인도자", desc: "타로카드 3회 이상 뽑기" },
+  { id: "quiz_3", icon: "🃏", title: "기억의 수호자", desc: "미니게임 3회 이상 클리어" },
+  { id: "turn_50", icon: "🕰️", title: "깊어지는 밤", desc: "누적 대화 50턴 달성" },
+  { id: "turn_100", icon: "💫", title: "백년의 인연", desc: "누적 대화 100턴 달성" },
+];
+
 const CHIBI_SKINS = [
   { id: "fair", name: "밝음", base: "#fde4cf", shade: "#e8bea0" },
   { id: "natural", name: "내추럴", base: "#f3c6a5", shade: "#d69c78" },
@@ -136,6 +160,15 @@ function playSfx(type = "blip") {
       playTone(660, 0, 0.055, "square", 0.035);
     } else if (type === "type") {
       playTone(540 + Math.random() * 80, 0, 0.024, "square", 0.015);
+    } else if (type === "flip") {
+      playTone(420, 0, 0.04, "triangle", 0.04);
+      playTone(630, 0.03, 0.05, "triangle", 0.04);
+      playTone(880, 0.06, 0.07, "triangle", 0.045);
+    } else if (type === "fanfare") {
+      playTone(523.25, 0, 0.09, "triangle", 0.055);
+      playTone(659.25, 0.08, 0.09, "triangle", 0.055);
+      playTone(783.99, 0.16, 0.09, "triangle", 0.055);
+      playTone(1046.5, 0.24, 0.24, "triangle", 0.065);
     } else if (type === "next") {
       playTone(523.25, 0, 0.05, "triangle", 0.05);
       playTone(783.99, 0.045, 0.07, "triangle", 0.05);
@@ -207,6 +240,10 @@ function getCharEntry(store, charKey) {
       whisperAuto: false,
       lastMilestoneAwarded: 0,
       pendingNotice: "",
+      achievements: [],
+      tarotCount: 0,
+      quizWins: 0,
+      activeBadge: "",
     };
   }
   const entry = store.chars[charKey];
@@ -214,6 +251,7 @@ function getCharEntry(store, charKey) {
   if (!Array.isArray(entry.items)) entry.items = [];
   if (!Array.isArray(entry.capsules)) entry.capsules = [];
   if (!Array.isArray(entry.diaries)) entry.diaries = [];
+  if (!Array.isArray(entry.achievements)) entry.achievements = [];
   if (!Array.isArray(entry.genMessages)) entry.genMessages = [];
   if (entry.customEnabled === undefined) entry.customEnabled = true;
   if (!entry.chibiConfig) entry.chibiConfig = { ...DEFAULT_CHIBI };
@@ -221,7 +259,33 @@ function getCharEntry(store, charKey) {
   if (!entry.currentMood) entry.currentMood = "normal";
   if (typeof entry.totalTurnsSeen !== "number") entry.totalTurnsSeen = 0;
   if (typeof entry.lastMilestoneAwarded !== "number") entry.lastMilestoneAwarded = 0;
+  if (typeof entry.tarotCount !== "number") entry.tarotCount = 0;
+  if (typeof entry.quizWins !== "number") entry.quizWins = 0;
   return entry;
+}
+
+function checkAchievements(entry) {
+  if (!entry) return [];
+  const newly = [];
+  const unlock = (id) => {
+    if (!entry.achievements.includes(id)) {
+      entry.achievements.push(id);
+      const meta = ACHIEVEMENTS.find((a) => a.id === id);
+      if (meta) newly.push(meta);
+    }
+  };
+  if (entry.setupDone) unlock("first_route");
+  if ((entry.scraps || []).length >= 1) unlock("first_scrap");
+  if ((entry.scraps || []).length >= 5) unlock("collector_5");
+  if ((entry.items || []).length >= 1) unlock("item_1");
+  if ((entry.tarotCount || 0) >= 3) unlock("tarot_3");
+  if ((entry.quizWins || 0) >= 3) unlock("quiz_3");
+  if ((entry.totalTurnsSeen || 0) >= 50) unlock("turn_50");
+  if ((entry.totalTurnsSeen || 0) >= 100) unlock("turn_100");
+  if (!entry.activeBadge && entry.achievements.length > 0) {
+    entry.activeBadge = entry.achievements[0];
+  }
+  return newly;
 }
 
 function getDisplayName(entry) {
@@ -1315,12 +1379,16 @@ async function openSaveScrapPopup(mesid, mesEl) {
     memo: wrap.querySelector("#fsb_save_memo").value.trim(),
     tags: Array.from(selectedTags),
   });
+  const newly = checkAchievements(latestEntry);
   saveStore(latestStore);
 
-  playSfx("save");
+  playSfx(newly.length ? "fanfare" : "save");
   injectMessageButtons();
   renderMemoryWidget();
   toastr?.success?.(`${displayName} 추억 보관함에 저장했어요!`);
+  if (newly.length) {
+    toastr?.success?.(`🏆 업적 해금: ${newly.map((x) => `${x.icon} ${x.title}`).join(", ")}`);
+  }
 }
 
 /* ==================== PNG 포토카드 내보내기 ==================== */
@@ -1563,6 +1631,14 @@ async function renderPhotocardCanvas(entry, scrap, themeName = "retro") {
       ctx.fillText(line, innerX + 18, my);
       my += 34;
     }
+  }
+
+  const badgeMeta = ACHIEVEMENTS.find((a) => a.id === entry.activeBadge);
+  if (badgeMeta) {
+    ctx.fillStyle = th.accent;
+    ctx.font = "700 19px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`${badgeMeta.icon} ${badgeMeta.title}`, innerX, cy + ch - 26);
   }
 
   ctx.fillStyle = th.sub;
@@ -1854,6 +1930,7 @@ async function openScrapbookModal(initialTab = "cards") {
 
       <div class="fsb_tabs">
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">📸 포토카드 (${scraps.length})</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "play" ? "active" : ""}" data-tab="play">🔮 놀이터·업적</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "memories" ? "active" : ""}" data-tab="memories">🎁 추억·기억 (${(entry.items || []).length})</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">📖 일기·연대기 (${(entry.diaries || []).length})</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">👾 도트·분위기</button>
@@ -1898,6 +1975,8 @@ async function openScrapbookModal(initialTab = "cards") {
 
     if (activeTab === "intro") {
       renderIntroStage(body, entry, visualUrl, isPixel);
+    } else if (activeTab === "play") {
+      renderPlayTab(body, entry, displayName);
     } else if (activeTab === "cards") {
       renderCardsTab(body, entry, displayName, visualUrl, isPixel, scraps, allTags, filtered);
     } else if (activeTab === "memories") {
@@ -2243,7 +2322,7 @@ async function openScrapbookModal(initialTab = "cards") {
     if (introStep === 1) {
       stage.innerHTML = `
         <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 1 / 3 · 호칭 정하기</span>
+          <span class="fsb_vn_badge">STEP 1 / 5 · 호칭 정하기</span>
           <span class="fsb_vn_hearts">${hearts}</span>
         </div>
         <div class="fsb_vn_portrait_box">
@@ -2278,7 +2357,7 @@ async function openScrapbookModal(initialTab = "cards") {
     } else if (introStep === 2) {
       stage.innerHTML = `
         <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 2 / 3 · 모습 선택</span>
+          <span class="fsb_vn_badge">STEP 2 / 5 · 모습 선택</span>
           <span class="fsb_vn_hearts">${hearts}</span>
         </div>
         <div class="fsb_vn_portrait_box">
@@ -2360,75 +2439,10 @@ async function openScrapbookModal(initialTab = "cards") {
         renderModal();
       };
     } else if (introStep === 3) {
+      const sampleQuote = "“네가 나를 부른 순간부터, 이 시간은 전부 너와 나의 것이야.”";
       stage.innerHTML = `
         <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 3 / 3 · 방 분위기 맞추기</span>
-          <span class="fsb_vn_hearts">${hearts}</span>
-        </div>
-        <div class="fsb_vn_portrait_box">
-          <div class="fsb_vn_sprite_frame fsb_bounce">
-            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "🕹️"}
-          </div>
-        </div>
-        <div class="fsb_vn_dialogue">
-          <div class="fsb_vn_speaker">${escapeHtml(displayName)}</div>
-          <div id="fsb_tw_text"></div>
-        </div>
-        <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_ai">▶ ✨ 내 분위기에 맞게 입력창·대기 멘트까지 자동 세팅하기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_skip">▶ 👌 깔끔하게 기본 설정으로 시작하기</button>
-        </div>
-      `;
-      runTypewriter(
-        stage.querySelector("#fsb_tw_text"),
-        `"마지막이야. 대화방의 작은 문구들도 나한테 맞춰둘래?"`
-      );
-
-      stage.querySelector("#fsb_s3_ai").onclick = async (e) => {
-        playSfx("blip");
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = "⏳ 분위기 세팅 중...";
-        try {
-          const rec = await aiRecommendAll(selectedKey);
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.customEnabled = true;
-          en.setupDone = true;
-          en.setupSkipped = false;
-          if (rec.placeholder) en.placeholder = rec.placeholder;
-          if (Array.isArray(rec.genMessages)) en.genMessages = rec.genMessages;
-          saveStore(st);
-          playSfx("save");
-        } catch {
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.setupDone = true;
-          en.setupSkipped = false;
-          saveStore(st);
-        }
-        applyInputPlaceholder();
-        renderMemoryWidget();
-        introStep = 4;
-        renderModal();
-      };
-
-      stage.querySelector("#fsb_s3_skip").onclick = () => {
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        en.setupDone = true;
-        en.setupSkipped = false;
-        saveStore(st);
-        playSfx("save");
-        applyInputPlaceholder();
-        renderMemoryWidget();
-        introStep = 4;
-        renderModal();
-      };
-    } else {
-      stage.innerHTML = `
-        <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">COMPLETE · 루트 오픈!</span>
+          <span class="fsb_vn_badge">STEP 3 / 5 · 첫 기억 남기기</span>
           <span class="fsb_vn_hearts">${hearts}</span>
         </div>
         <div class="fsb_vn_portrait_box">
@@ -2441,25 +2455,366 @@ async function openScrapbookModal(initialTab = "cards") {
           <div id="fsb_tw_text"></div>
         </div>
         <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s4_cards">▶ 📸 포토카드 보관함 열기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s4_custom">▶ 👾 도트 인형 직접 꾸미러 가기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_save_sample">▶ 💌 방금 이 말, 첫 번째 포토카드로 저장하기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_skip_sample">▶ 다음으로 넘어가기 →</button>
+        </div>
+      `;
+      runTypewriter(stage.querySelector("#fsb_tw_text"), sampleQuote);
+
+      stage.querySelector("#fsb_s3_save_sample").onclick = () => {
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.scraps.unshift({
+          id: `sc_${Date.now()}`,
+          createdAt: Date.now(),
+          isUser: false,
+          originalText: "",
+          translatedText: sampleQuote.replace(/^“|”$/g, ""),
+          memo: "프롤로그에서 처음 간직한 한 마디",
+          tags: ["#첫기억", "#명대사"],
+        });
+        checkAchievements(en);
+        saveStore(st);
+        playSfx("save");
+        toastr?.success?.("첫 번째 포토카드가 저장됐어요!");
+        introStep = 4;
+        renderModal();
+      };
+
+      stage.querySelector("#fsb_s3_skip_sample").onclick = () => {
+        playSfx("next");
+        introStep = 4;
+        renderModal();
+      };
+    } else if (introStep === 4) {
+      const tarot3 = [...TAROT_DECK].sort(() => Math.random() - 0.5).slice(0, 3);
+      stage.innerHTML = `
+        <div class="fsb_vn_top">
+          <span class="fsb_vn_badge">STEP 4 / 5 · 운명의 타로 뽑기</span>
+          <span class="fsb_vn_hearts">${hearts}</span>
+        </div>
+        <div class="fsb_vn_dialogue">
+          <div class="fsb_vn_speaker">${escapeHtml(displayName)}</div>
+          <div id="fsb_tw_text"></div>
+        </div>
+        <div class="fsb_tarot_grid">
+          ${tarot3
+            .map(
+              (c, idx) => `
+            <div class="fsb_tarot_card" data-itidx="${idx}">
+              <div class="fsb_tarot_face fsb_tarot_back">✦<br/><span style="font-size:0.45em;opacity:0.8;">OPEN</span></div>
+              <div class="fsb_tarot_face fsb_tarot_front">
+                <div style="font-size:1.7em;">${c.icon}</div>
+                <div style="font-weight:800;font-size:0.82em;color:#ffd580;">${c.name}</div>
+                <div style="font-size:0.76em;opacity:0.9;">${c.keyword}</div>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
+        <div id="fsb_it_hint" class="fsb_hint" style="text-align:center;color:#ffd9ea;min-height:20px;"></div>
+        <div class="fsb_vn_choices" id="fsb_s4_next_wrap" style="display:none;">
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s4_next_btn">▶ ✨ 마지막 단계로 가기 →</button>
         </div>
       `;
       runTypewriter(
         stage.querySelector("#fsb_tw_text"),
-        `"준비는 다 끝났어. 이제부터 네가 남기는 모든 순간을 내가 기억할게."`
+        `"앞으로 답장을 기다리는 동안엔 이 카드도 뽑아볼 수 있어. 지금 1장 골라볼래?"`
       );
-      stage.querySelector("#fsb_s4_cards").onclick = () => {
+
+      let pickedOne = false;
+      stage.querySelectorAll(".fsb_tarot_card").forEach((card) => {
+        card.onclick = () => {
+          if (pickedOne) return;
+          pickedOne = true;
+          playSfx("flip");
+          card.classList.add("flipped");
+          const c = tarot3[Number(card.getAttribute("data-itidx"))];
+          stage.querySelector("#fsb_it_hint").innerHTML = `✨ <b>${c.name}</b> — ${escapeHtml(c.hint)}`;
+          stage.querySelector("#fsb_s4_next_wrap").style.display = "flex";
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          en.tarotCount = (en.tarotCount || 0) + 1;
+          saveStore(st);
+        };
+      });
+
+      stage.querySelector("#fsb_s4_next_btn").onclick = async (e) => {
+        playSfx("blip");
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "⏳ 루트 마무리 및 첫 선물 준비 중...";
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.customEnabled = true;
+        en.setupDone = true;
+        en.setupSkipped = false;
+
+        try {
+          const rec = await aiRecommendAll(selectedKey);
+          if (rec.placeholder) en.placeholder = rec.placeholder;
+          if (Array.isArray(rec.genMessages)) en.genMessages = rec.genMessages;
+        } catch {}
+
+        if ((en.items || []).length === 0) {
+          en.items.unshift({
+            id: `it_${Date.now()}`,
+            emoji: "🗝️",
+            name: `${displayName}의 작은 열쇠`,
+            desc: "처음 루트를 열던 날 건네받은 징표",
+            equipped: true,
+            createdAt: Date.now(),
+          });
+        }
+        checkAchievements(en);
+        saveStore(st);
+        playSfx("fanfare");
+        applyInputPlaceholder();
+        renderMemoryWidget();
+        introStep = 5;
+        renderModal();
+      };
+    } else {
+      stage.innerHTML = `
+        <div class="fsb_vn_top">
+          <span class="fsb_vn_badge">COMPLETE · 루트 오픈!</span>
+          <span class="fsb_vn_hearts">♥♥♥♥</span>
+        </div>
+        <div class="fsb_vn_portrait_box">
+          <div class="fsb_vn_sprite_frame fsb_bounce">
+            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "💌"}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;text-align:left;">
+            <div style="color:#ffd580;font-weight:800;">🏆 업적 해금: 🌱 운명의 시작</div>
+            <div style="font-size:0.88em;opacity:0.9;">🎁 첫 기념품이 보관함에 추가됐어요!</div>
+          </div>
+        </div>
+        <div class="fsb_vn_dialogue">
+          <div class="fsb_vn_speaker">${escapeHtml(displayName)}</div>
+          <div id="fsb_tw_text"></div>
+        </div>
+        <div class="fsb_vn_choices">
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s5_cards">▶ 📸 포토카드 보관함 열기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s5_play">▶ 🔮 놀이터·업적 구경하기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s5_custom">▶ 👾 도트 인형 직접 꾸미러 가기</button>
+        </div>
+      `;
+      runTypewriter(
+        stage.querySelector("#fsb_tw_text"),
+        `"이 작은 징표는 네가 갖고 있어 줘. 이제부터 네가 남기는 모든 순간을 내가 기억할게."`
+      );
+      stage.querySelector("#fsb_s5_cards").onclick = () => {
         playSfx("blip");
         activeTab = "cards";
         renderModal();
       };
-      stage.querySelector("#fsb_s4_custom").onclick = () => {
+      stage.querySelector("#fsb_s5_play").onclick = () => {
+        playSfx("blip");
+        activeTab = "play";
+        renderModal();
+      };
+      stage.querySelector("#fsb_s5_custom").onclick = () => {
         playSfx("blip");
         activeTab = "custom";
         renderModal();
       };
     }
+  }
+
+  function renderPlayTab(body, entry, displayName) {
+    checkAchievements(entry);
+    const tarotChoices = [...TAROT_DECK].sort(() => Math.random() - 0.5).slice(0, 3);
+    const icons = ["💎", "🌹", "🕯️", "🌙"];
+    const deck = [...icons, ...icons].sort(() => Math.random() - 0.5);
+    let flippedIdx = [];
+    let matchedCount = 0;
+
+    // 명대사 빈칸 퀴즈 생성
+    const buildQuiz = () => {
+      const pool = (entry.scraps || []).map((sc) => (sc.translatedText || sc.originalText || "").trim()).filter((t) => t.length >= 12);
+      if (pool.length === 0) {
+        return {
+          q: "“그날 밤, _____ 아래서 처음 나눴던 약속을 기억해.”",
+          ans: "별빛",
+          choices: ["별빛", "가로등", "빗소리"].sort(() => Math.random() - 0.5),
+        };
+      }
+      const line = pool[Math.floor(Math.random() * pool.length)];
+      const words = line.split(/\s+/).map((w) => w.replace(/[^\w가-힣]/g, "")).filter((w) => w.length >= 2);
+      if (words.length === 0) {
+        return { q: line, ans: "기억", choices: ["기억", "약속", "비밀"] };
+      }
+      const ans = words[Math.floor(Math.random() * words.length)];
+      const q = line.replace(ans, "_____").slice(0, 140);
+      const decoys = ["침묵", "시선", "약속", "그림자", "순간", "목소리", "새벽", "기억"].filter((d) => d !== ans).sort(() => Math.random() - 0.5).slice(0, 2);
+      return {
+        q,
+        ans,
+        choices: [ans, ...decoys].sort(() => Math.random() - 0.5),
+      };
+    };
+    const quiz = buildQuiz();
+
+    body.innerHTML = `
+      <div class="fsb_section_box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <b>🔮 다음 턴 운명의 타로카드 (3장 중 1장을 뒤집어 보세요!)</b>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_t_reset">🔄 카드 다시 섞기</button>
+        </div>
+        <div class="fsb_tarot_grid" id="fsb_tarot_grid">
+          ${tarotChoices
+            .map(
+              (c, idx) => `
+            <div class="fsb_tarot_card" data-tidx="${idx}">
+              <div class="fsb_tarot_face fsb_tarot_back">✦<br/><span style="font-size:0.45em;opacity:0.8;">CLICK</span></div>
+              <div class="fsb_tarot_face fsb_tarot_front">
+                <div style="font-size:1.7em;">${c.icon}</div>
+                <div style="font-weight:800;font-size:0.82em;color:#ffd580;">${c.name}</div>
+                <div style="font-size:0.78em;opacity:0.9;">${c.keyword}</div>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
+        <div id="fsb_tarot_hint" class="fsb_hint" style="text-align:center;min-height:20px;"></div>
+      </div>
+
+      <div class="fsb_section_box" style="margin-top:10px;">
+        <b>🃏 30초 미니게임 ① 명대사 빈칸 퀴즈</b>
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(0,0,0,0.2);font-size:0.92em;line-height:1.5;">${escapeHtml(quiz.q)}</div>
+        <div class="fsb_btn_row" id="fsb_quiz_btns">
+          ${quiz.choices.map((ch) => `<button type="button" class="menu_button fsb_mini_btn" data-qans="${escapeHtml(ch)}">${escapeHtml(ch)}</button>`).join("")}
+        </div>
+        <div id="fsb_quiz_res" class="fsb_hint"></div>
+      </div>
+
+      <div class="fsb_section_box" style="margin-top:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <b>🎴 30초 미니게임 ② 도트 카드 짝맞추기</b>
+          <span class="fsb_hint">클리어: ${entry.quizWins || 0}회</span>
+        </div>
+        <div class="fsb_mem_grid" id="fsb_mem_grid">
+          ${deck.map((ic, idx) => `<div class="fsb_mem_card" data-midx="${idx}" data-icon="${ic}">?</div>`).join("")}
+        </div>
+      </div>
+
+      <div class="fsb_section_box" style="margin-top:10px;">
+        <b>🏆 업적 &amp; 포토카드 스티커 뱃지 (클릭하면 PNG 포토카드에 부착!)</b>
+        <div class="fsb_ach_grid">
+          ${ACHIEVEMENTS.map((a) => {
+            const un = (entry.achievements || []).includes(a.id);
+            const active = entry.activeBadge === a.id;
+            return `
+              <div class="fsb_ach_card ${un ? "unlocked" : ""}" data-ach="${a.id}" style="cursor:${un ? "pointer" : "default"};${active ? "box-shadow:0 0 0 2px #ff86b6;" : ""}">
+                <div style="font-weight:700;">${a.icon} ${escapeHtml(a.title)} ${active ? "✅" : ""}</div>
+                <div style="font-size:0.86em;opacity:0.85;">${escapeHtml(a.desc)}</div>
+              </div>`;
+          }).join("")}
+        </div>
+      </div>
+    `;
+
+    let tarotPicked = false;
+    body.querySelectorAll(".fsb_tarot_card").forEach((card) => {
+      card.onclick = () => {
+        if (tarotPicked || card.classList.contains("flipped")) return;
+        tarotPicked = true;
+        playSfx("flip");
+        card.classList.add("flipped");
+        const c = tarotChoices[Number(card.getAttribute("data-tidx"))];
+        body.querySelector("#fsb_tarot_hint").innerHTML = `✨ <b>${c.name} (${c.keyword})</b>: ${escapeHtml(c.hint)}`;
+
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.tarotCount = (en.tarotCount || 0) + 1;
+        const newly = checkAchievements(en);
+        saveStore(st);
+        if (newly.length) {
+          playSfx("fanfare");
+          toastr?.success?.(`🏆 업적 해금: ${newly.map((x) => `${x.icon} ${x.title}`).join(", ")}`);
+        }
+      };
+    });
+
+    body.querySelector("#fsb_t_reset").onclick = () => {
+      playSfx("blip");
+      renderModal();
+    };
+
+    body.querySelectorAll("[data-qans]").forEach((btn) => {
+      btn.onclick = () => {
+        const picked = btn.getAttribute("data-qans");
+        const resEl = body.querySelector("#fsb_quiz_res");
+        if (picked === quiz.ans) {
+          playSfx("save");
+          resEl.innerHTML = `🎉 정답이에요! (<b>${escapeHtml(quiz.ans)}</b>)`;
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          en.quizWins = (en.quizWins || 0) + 1;
+          const newly = checkAchievements(en);
+          saveStore(st);
+          if (newly.length) {
+            playSfx("fanfare");
+            toastr?.success?.(`🏆 업적 해금: ${newly.map((x) => `${x.icon} ${x.title}`).join(", ")}`);
+          }
+        } else {
+          playSfx("blip");
+          resEl.textContent = `아쉬워요! 다시 골라보세요.`;
+        }
+      };
+    });
+
+    body.querySelectorAll(".fsb_mem_card").forEach((card) => {
+      card.onclick = () => {
+        if (card.classList.contains("open") || card.classList.contains("matched") || flippedIdx.length >= 2) return;
+        playSfx("blip");
+        const idx = Number(card.getAttribute("data-midx"));
+        card.classList.add("open");
+        card.textContent = deck[idx];
+        flippedIdx.push({ idx, card });
+
+        if (flippedIdx.length === 2) {
+          const [a, b] = flippedIdx;
+          if (deck[a.idx] === deck[b.idx]) {
+            playSfx("next");
+            a.card.classList.add("matched");
+            b.card.classList.add("matched");
+            flippedIdx = [];
+            matchedCount += 1;
+            if (matchedCount === icons.length) {
+              playSfx("fanfare");
+              const st = loadStore();
+              const en = getCharEntry(st, selectedKey);
+              en.quizWins = (en.quizWins || 0) + 1;
+              checkAchievements(en);
+              saveStore(st);
+              toastr?.success?.("🎴 짝맞추기 클리어!");
+              setTimeout(() => renderModal(), 650);
+            }
+          } else {
+            setTimeout(() => {
+              a.card.classList.remove("open");
+              b.card.classList.remove("open");
+              a.card.textContent = "?";
+              b.card.textContent = "?";
+              flippedIdx = [];
+            }, 520);
+          }
+        }
+      };
+    });
+
+    body.querySelectorAll(".fsb_ach_card.unlocked").forEach((el) => {
+      el.onclick = () => {
+        playSfx("blip");
+        const id = el.getAttribute("data-ach");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.activeBadge = en.activeBadge === id ? "" : id;
+        saveStore(st);
+        renderModal();
+      };
+    });
   }
 
   function renderCardsTab(body, entry, displayName, visualUrl, isPixel, scraps, allTags, filtered) {
