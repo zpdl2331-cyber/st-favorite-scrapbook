@@ -893,12 +893,20 @@ async function pickStandoutNarrationIndices(narrations) {
   if (!Array.isArray(narrations) || narrations.length === 0) return [];
   const numbered = narrations
     .slice(0, 10)
-    .map((it, i) => `[${i}] ${it.display.slice(0, 180)}`)
+    .map((it, i) => `[${i}] ${it.display.slice(0, 200)}`)
     .join("\n");
   const prompt = [
-    "아래는 롤플레잉 한 턴의 서술 문단들입니다.",
-    "단순한 행동·상황 묘사(예: 일어났다, 쳐다봤다, 움직였다)만 있으면 억지로 고르지 말고 반드시 NONE만 출력하세요.",
-    "정말 소장할 가치가 있는 뛰어난 비유, 문장력, 깊은 감정선(명서술)이 있을 때만 최대 1~2개 번호를 쉼표로 출력하세요. (예: 2 또는 NONE)",
+    "아래는 롤플레잉 한 턴의 서술 문단들입니다. 소설에서 독자가 형광펜으로 밑줄 긋고 간직하고 싶어지는 '진짜 명서술'만 고르세요.",
+    "",
+    "[무조건 제외 — 고르면 안 되는 문단]",
+    "- 단순한 행동, 자세 변화, 신체 감각/피로(예: 팔이 마비되었다, 저렸다, 움직였다, 쳐다봤다, 숨을 쉬었다)",
+    "- 평범한 시간 경과·장면 전환·일상 상황 설명",
+    "",
+    "[선정 기준 — 이 기준에 딱 맞는 문단만]",
+    "- 인물의 깊은 감정선·애틋함·고독·체념·집착이 응축된 문장",
+    "- 시적이고 여운이 남는 비유, 혹은 두 사람의 관계·서사가 깊어지는 결정적 내면 묘사",
+    "",
+    "기준에 맞는 문단이 없으면 절대 억지로 고르지 말고 반드시 NONE만 출력하세요. 있을 때만 최대 2개 번호를 쉼표로 출력하세요. (예: 2 또는 NONE)",
     "번호나 NONE 외에 다른 말은 절대 쓰지 마세요.",
     numbered,
   ].join("\n");
@@ -1032,26 +1040,6 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
   return JSON.parse(m[0]);
 }
 
-async function generateBridgeNote(charKey) {
-  const ch = characters.find((c) => (c.avatar || "") === charKey);
-  const store = loadStore();
-  const entry = getCharEntry(store, charKey);
-  const snippet = getRecentChatSnippet(8);
-  const itemsPreview = (entry.items || []).map((i) => `${i.name}(${i.desc})`).join(", ");
-
-  const prompt = [
-    "새 채팅방을 열어도 캐릭터가 자연스럽게 이전 관계의 잔상이나 습관·기억을 이어갈 수 있도록, 영어 1~2문장의 간결한 기억 요약을 작성하세요.",
-    `캐릭터: ${ch?.name || entry.name}`,
-    itemsPreview ? `기념품: ${itemsPreview}` : "",
-    snippet ? `최근 대화:\n${snippet}` : "",
-    "기억 요약 1~2문장만 출력:",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  return await callProfileAI([{ role: "user", content: prompt }], 220);
-}
-
 function handlePromptInjection(eventData) {
   try {
     if (!eventData || eventData.dryRun || !Array.isArray(eventData.chat)) return;
@@ -1061,20 +1049,13 @@ function handlePromptInjection(eventData) {
     const entry = store.chars[charKey];
     if (!entry) return;
 
-    const parts = [];
     const equipped = (entry.items || []).filter((i) => i.equipped);
-    if (equipped.length > 0) {
-      parts.push(
-        "Keepsakes the user currently carries from past moments together: " +
-          equipped.map((i) => `${i.name}${i.desc ? ` (${i.desc})` : ""}`).join("; ")
-      );
-    }
-    if (entry.bridgeEnabled && entry.bridgeNote?.trim()) {
-      parts.push(`Lingering shared memory across timelines: ${entry.bridgeNote.trim()}`);
-    }
-    if (parts.length === 0) return;
+    if (equipped.length === 0) return;
 
-    const note = `[Memory Note — weave in naturally only if fitting, never force: ${parts.join(" | ")}]`;
+    const itemsPart =
+      "Keepsakes the user currently carries from past moments together: " +
+      equipped.map((i) => `${i.name}${i.desc ? ` (${i.desc})` : ""}`).join("; ");
+    const note = `[Memory Note — weave in naturally only if fitting, never force: ${itemsPart}]`;
     const insertIdx = Math.max(0, eventData.chat.length - 1);
     eventData.chat.splice(insertIdx, 0, { role: "system", content: note });
   } catch (e) {
@@ -1136,6 +1117,7 @@ let waitTab = "dialogue";
 let waitData = null;
 let waitReactionText = "";
 const waitSavedKeys = new Set();
+const waitHighlightCache = new Map();
 
 function renderMemoryWidget() {
   const existing = document.getElementById("fsb_memory_widget");
@@ -1324,6 +1306,10 @@ function extractLastTurnHighlights() {
   if (lastIdx < 0) return null;
 
   const fullOrig = String(chat[lastIdx].mes || "").trim();
+  const cacheKey = `${lastIdx}:${fullOrig.length}`;
+  if (waitHighlightCache.has(cacheKey)) {
+    return waitHighlightCache.get(cacheKey);
+  }
   const cleanOrig = stripInfoBlocks(fullOrig) || fullOrig;
   let cleanTrans = "";
   const mesEl = document.querySelector(`#chat .mes[mesid="${lastIdx}"]`);
@@ -1389,13 +1375,16 @@ function extractLastTurnHighlights() {
     });
   });
 
-  return {
+  const result = {
     mesid: lastIdx,
+    cacheKey,
     dialogues,
     narrationCandidates,
     narrations: [],
     narrationStatus: narrationCandidates.length ? "loading" : "empty",
   };
+  waitHighlightCache.set(cacheKey, result);
+  return result;
 }
 
 function evaluateWaitNarrations(data) {
@@ -1818,7 +1807,7 @@ function injectMessageButtons() {
       povBtn = document.createElement("div");
       povBtn.className = "mes_button fsb_scrap_btn fsb_pov_btn";
       povBtn.textContent = "🪞";
-      povBtn.title = "이 장면 캐릭터 1인칭 속마음 외전 생성";
+      povBtn.title = "이 장면 캐릭터 내면 독백 보기";
       povBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         playSfx("open");
@@ -1839,7 +1828,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
   box.className = "fsb_pov_popup";
   box.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-      <b>🪞 ${escapeHtml(displayName)}의 1인칭 속마음 외전</b>
+      <b>🪞 ${escapeHtml(displayName)}의 내면 독백</b>
       <div class="fsb_btn_row">
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_ai_meta">✨ 상황·태그 자동추천</button>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
@@ -1885,7 +1874,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
   };
 
   const saveIt = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
-    okButton: "📖 1인칭 외전에 소장하기",
+    okButton: "📖 내면 독백에 소장하기",
     cancelButton: "닫기",
     wide: true,
   });
@@ -1902,7 +1891,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     en.diaries.unshift({
       id: `pov_${Date.now()}`,
       kind: "pov",
-      title: summaryVal || `${displayName}의 1인칭 시점 외전`,
+      title: summaryVal || `${displayName}의 내면 독백`,
       summary: summaryVal,
       tags: tagsVal,
       content: generatedText,
@@ -1911,7 +1900,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     });
     saveStore(st);
     playSfx("save");
-    toastr?.success?.("[일기·연대기 → 1인칭 외전]에 소장했어요!");
+    toastr?.success?.("[일기·연대기 → 내면 독백]에 소장했어요!");
   }
 }
 
@@ -1926,13 +1915,13 @@ async function openPovMirrorPopup(mesid, btnEl) {
   const displayName = getDisplayName(entry);
 
   if (btnEl) btnEl.textContent = "⏳";
-  toastr?.info?.(`🪞 ${displayName}의 1인칭 외전을 뒤에서 작성 중이에요! 채팅 계속하셔도 됩니다.`);
+  toastr?.info?.(`🪞 ${displayName}의 내면 독백을 뒤에서 작성 중이에요! 채팅 계속하셔도 됩니다.`);
 
   try {
     const text = await generatePovMirror(charKey, mesid);
     if (!text) {
       if (btnEl) btnEl.textContent = "🪞";
-      toastr?.warning?.("외전 내용을 생성하지 못했습니다.");
+      toastr?.warning?.("내면 독백을 생성하지 못했습니다.");
       return;
     }
     const meta = await summarizePovMeta(displayName, text);
@@ -1940,7 +1929,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
     playSfx("save");
     if (typeof toastr !== "undefined") {
       toastr.success(
-        `🪞 ${displayName}의 1인칭 외전 도착! (클릭해서 읽기)`,
+        `🪞 ${displayName}의 내면 독백 도착! (클릭해서 읽기)`,
         "",
         {
           timeOut: 15000,
@@ -1953,7 +1942,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
     }
   } catch (err) {
     if (btnEl) btnEl.textContent = "🪞";
-    toastr?.error?.(err?.message || "1인칭 외전 생성에 실패했습니다.");
+    toastr?.error?.(err?.message || "내면 독백 생성에 실패했습니다.");
   }
 }
 
@@ -3002,20 +2991,6 @@ async function openScrapbookModal(initialTab = "cards") {
                 .join("")
         }
       </div>
-
-      <div class="fsb_section_box" style="margin-top:10px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <label class="checkbox_label">
-            <input id="fsb_br_enabled" type="checkbox" ${entry.bridgeEnabled ? "checked" : ""} />
-            <span><b>🌉 기억의 다리</b> (새 채팅방을 파도 아래 기억을 은은하게 이어가기)</span>
-          </label>
-          <button type="button" class="menu_button fsb_mini_btn" id="fsb_br_ai">✨ 최근 대화로 기억 요약</button>
-        </div>
-        <textarea id="fsb_br_note" class="text_pole" rows="2" placeholder="새 채팅방에서도 캐릭터가 잔상처럼 기억할 핵심 관계/습관 (영문 또는 한국어 1~2줄)">${escapeHtml(entry.bridgeNote || "")}</textarea>
-        <div class="fsb_btn_row">
-          <button type="button" class="menu_button fsb_mini_btn" id="fsb_br_save">💾 기억의 다리 저장</button>
-        </div>
-      </div>
     `;
 
     body.querySelector("#fsb_m_ai_item").onclick = async (e) => {
@@ -3078,33 +3053,6 @@ async function openScrapbookModal(initialTab = "cards") {
         renderModal();
       };
     });
-
-    body.querySelector("#fsb_br_ai").onclick = async (e) => {
-      playSfx("blip");
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = "⏳ 요약 중...";
-      try {
-        const note = await generateBridgeNote(selectedKey);
-        if (note) body.querySelector("#fsb_br_note").value = note;
-        playSfx("next");
-      } catch (err) {
-        toastr?.error?.(err?.message || "기억 요약 실패");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "✨ 최근 대화로 기억 요약";
-      }
-    };
-
-    body.querySelector("#fsb_br_save").onclick = () => {
-      const st = loadStore();
-      const en = getCharEntry(st, selectedKey);
-      en.bridgeEnabled = body.querySelector("#fsb_br_enabled").checked;
-      en.bridgeNote = body.querySelector("#fsb_br_note").value.trim();
-      saveStore(st);
-      playSfx("save");
-      toastr?.success?.("기억의 다리를 저장했어요!");
-    };
   }
 
   function renderDiaryTab(body, entry, displayName) {
@@ -3116,7 +3064,7 @@ async function openScrapbookModal(initialTab = "cards") {
       ...(entry.items || []).map((i) => ({ ts: i.createdAt, label: `${i.emoji || "🎁"} 기념품`, text: `${i.name}${i.desc ? ` — ${i.desc}` : ""}` })),
       ...diaries.map((d) => ({
         ts: d.createdAt,
-        label: d.kind === "letter" ? "💌 기념 편지" : d.kind === "pov" ? "🪞 1인칭 외전" : "📖 비밀 일기",
+        label: d.kind === "letter" ? "💌 기념 편지" : d.kind === "pov" ? "🪞 내면 독백" : "📖 비밀 일기",
         text: `${d.title}: ${d.content}`,
       })),
     ].sort((a, b) => (b.ts || 0) - (a.ts || 0));
@@ -3173,12 +3121,12 @@ async function openScrapbookModal(initialTab = "cards") {
       subBodyHtml = `
         <div class="fsb_section_box">
           <div>
-            <b>🪞 ${escapeHtml(displayName)}의 1인칭 시점 외전</b>
-            <div class="fsb_hint" style="margin-top:2px;">채팅창 말풍선 옆 <b>🪞 버튼</b>으로 생성해 소장한 장면별 속마음 외전입니다.</div>
+            <b>🪞 ${escapeHtml(displayName)}의 내면 독백</b>
+            <div class="fsb_hint" style="margin-top:2px;">채팅창 말풍선 옆 <b>🪞 버튼</b>으로 열어본 장면별 깊은 속마음입니다.</div>
           </div>
           ${
             povOnly.length === 0
-              ? `<div class="fsb_hint">아직 소장한 1인칭 외전이 없어요. 채팅창 말풍선 옆 <b>🪞 버튼</b>을 눌러보세요!</div>`
+              ? `<div class="fsb_hint">아직 소장한 내면 독백이 없어요. 채팅창 말풍선 옆 <b>🪞 버튼</b>을 눌러보세요!</div>`
               : povOnly.map(renderEntryCard).join("")
           }
         </div>
@@ -3208,7 +3156,7 @@ async function openScrapbookModal(initialTab = "cards") {
     body.innerHTML = `
       <div class="fsb_subtabs" style="margin-bottom:10px;">
         <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "diary" ? "active" : ""}" data-dsub="diary">📖 일기·편지 (${diaryOnly.length})</button>
-        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "pov" ? "active" : ""}" data-dsub="pov">🪞 1인칭 외전 (${povOnly.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "pov" ? "active" : ""}" data-dsub="pov">🪞 내면 독백 (${povOnly.length})</button>
         <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "timeline" ? "active" : ""}" data-dsub="timeline">🎬 여정 연대기 (${timeline.length})</button>
       </div>
       ${subBodyHtml}
