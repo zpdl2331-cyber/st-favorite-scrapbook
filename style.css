@@ -161,6 +161,31 @@
 #fsb_memory_widget.fsb-mood-happy {
   border-left: 4px solid #f0b84d;
 }
+#fsb_inline_talk_panel {
+  margin: -2px 10px 6px 10px;
+  padding: 8px 10px;
+  border-radius: 0 0 10px 10px;
+  background: var(--SmartThemeBlurTintColor, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.28));
+  border-top: none;
+  backdrop-filter: blur(8px);
+  color: var(--SmartThemeBodyColor, inherit);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fsb_pov_popup_body {
+  max-height: 62vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  font-size: 0.96em;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.08);
+  border-left: 3px solid rgba(255, 140, 185, 0.75);
+  text-align: left;
+}
 .fsb-w-alert {
   display: inline-block;
   padding: 1px 6px;

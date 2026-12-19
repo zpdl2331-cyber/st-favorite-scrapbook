@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
   showMemoryWidget: true,
   sfxEnabled: true,
   profileId: "",
+  povProfileId: "",
 };
 
 const PRESET_TAGS = ["#심쿵", "#명대사", "#명서술", "#감정선", "#긴장감", "#웃참"];
@@ -691,19 +692,20 @@ function getConnectionProfiles() {
   return [];
 }
 
-function getActiveProfileId() {
+function getActiveProfileId(overrideId = "") {
+  if (overrideId) return overrideId;
   const s = getSettings();
   if (s.profileId) return s.profileId;
   return extension_settings?.connectionManager?.selectedProfile || "";
 }
 
-async function callProfileAI(messages, maxTokens = 2048) {
+async function callProfileAI(messages, maxTokens = 2048, overrideProfileId = "") {
   const ctx = getContext();
   const service = ctx?.ConnectionManagerRequestService;
   if (!service?.sendRequest) {
     throw new Error("Connection Manager를 찾을 수 없습니다. API 연결을 확인해주세요.");
   }
-  const profileId = getActiveProfileId();
+  const profileId = getActiveProfileId(overrideProfileId);
   if (!profileId) {
     throw new Error("연결된 API 프로필이 없습니다. 연결 설정을 확인해주세요.");
   }
@@ -876,6 +878,35 @@ async function replyMiniTalk(charKey, userText, talkHistory = []) {
 
   const raw = await callProfileAI(msgs, 160);
   return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
+}
+
+async function generatePovMirror(charKey, mesid) {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const s = getSettings();
+  const povProf = s.povProfileId || extension_settings?.connectionManager?.selectedProfile || "";
+
+  const endIdx = Math.min(Array.isArray(chat) ? chat.length : 0, Number(mesid) + 1);
+  const startIdx = Math.max(0, endIdx - 8);
+  const sceneText = (Array.isArray(chat) ? chat.slice(startIdx, endIdx) : [])
+    .map((m) => {
+      const who = m.is_user ? "유저" : m.name || entry.name;
+      return `${who}: ${stripInfoBlocks(m.mes || "").slice(0, 700)}`;
+    })
+    .join("\n\n");
+
+  const prompt = [
+    `당신은 '${ch?.name || entry.name}' 본인입니다. RP를 잠깐 멈추고, 아래 장면에서의 속마음과 감각을 캐릭터 특유의 어조와 성격 그대로 '1인칭 시점'으로 길고 깊이 있게 한국어 소설(외전)처럼 서술하세요.`,
+    `캐릭터 설명: ${(ch?.description || "").slice(0, 900)}`,
+    `성격: ${(ch?.personality || "").slice(0, 400)}`,
+    "",
+    `해당 장면:\n${sceneText}`,
+    "",
+    "OOC 설명이나 메타 코멘트 없이, 오직 캐릭터의 1인칭 내면 독백과 감정 묘사만 풍부하게 작성하세요:",
+  ].join("\n");
+
+  return await callProfileAI([{ role: "user", content: prompt }], 4096, povProf);
 }
 
 async function generateDiaryOrLetter(charKey, kind = "diary") {
@@ -1093,6 +1124,74 @@ function renderMemoryWidget() {
     quoteHtml = `“${escapeHtml(short)}”`;
   }
 
+let inlineTalkOpen = false;
+let inlineTalkHistory = [];
+
+function renderInlineTalkPanel(widget, charKey, displayName) {
+  const old = document.getElementById("fsb_inline_talk_panel");
+  if (!inlineTalkOpen || !widget?.parentElement) {
+    old?.remove();
+    return;
+  }
+  const panel = old || document.createElement("div");
+  panel.id = "fsb_inline_talk_panel";
+  panel.innerHTML = `
+    ${
+      inlineTalkHistory.length > 0
+        ? `<div class="fsb_talk_log" id="fsb_w_talk_log">
+            ${inlineTalkHistory
+              .slice(-4)
+              .map(
+                (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
+              )
+              .join("")}
+          </div>`
+        : ""
+    }
+    <div class="fsb_talk_input_row">
+      <input id="fsb_w_talk_input" class="text_pole" type="text" placeholder="여기서 바로 ${escapeHtml(displayName)}에게 말 걸기 (본편 반영 X)" style="flex:1;" />
+      <button type="button" class="menu_button fsb_mini_btn" id="fsb_w_talk_send">전송</button>
+    </div>
+  `;
+  if (!old) {
+    widget.parentElement.insertBefore(panel, widget.nextSibling);
+  }
+  const logEl = panel.querySelector("#fsb_w_talk_log");
+  if (logEl) logEl.scrollTop = logEl.scrollHeight;
+
+  const inp = panel.querySelector("#fsb_w_talk_input");
+  const sendBtn = panel.querySelector("#fsb_w_talk_send");
+  const doSend = async () => {
+    const txt = inp?.value?.trim();
+    if (!txt || !sendBtn) return;
+    playSfx("blip");
+    inp.value = "";
+    sendBtn.disabled = true;
+    sendBtn.textContent = "⏳";
+    inlineTalkHistory.push({ role: "user", text: txt });
+    try {
+      const reply = await replyMiniTalk(charKey, txt, inlineTalkHistory.slice(0, -1));
+      if (reply) {
+        inlineTalkHistory.push({ role: "assistant", text: reply });
+        playSfx("next");
+      }
+    } catch (err) {
+      toastr?.error?.(err?.message || "대답을 불러오지 못했습니다.");
+    } finally {
+      renderInlineTalkPanel(widget, charKey, displayName);
+      document.getElementById("fsb_w_talk_input")?.focus();
+    }
+  };
+  if (sendBtn) sendBtn.onclick = doSend;
+  if (inp) {
+    inp.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        doSend();
+      }
+    };
+  }
+}
   const equippedCount = (entry.items || []).filter((i) => i.equipped).length;
   const noticeBadge = entry.pendingNotice ? `<span class="fsb-w-alert">${escapeHtml(entry.pendingNotice)}</span>` : "";
 
@@ -1106,6 +1205,7 @@ function renderMemoryWidget() {
       </div>
     </div>
     <div class="fsb-w-actions">
+      <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="위젯 아래에 바로 미니토크 펼치기">✍️</button>
       <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
       ${scraps.length > 1 ? `<button type="button" class="fsb-w-icon-btn fsb-w-next" title="다른 문장 보기">🔄</button>` : ""}
       <button type="button" class="fsb-w-icon-btn fsb-w-hide" title="이번 세션에서 숨기기">✕</button>
@@ -1113,8 +1213,17 @@ function renderMemoryWidget() {
   `;
 
   if (!existing) chatEl.parentElement.insertBefore(widget, chatEl);
+  renderInlineTalkPanel(widget, charKey, displayName);
 
   widget.onclick = async (e) => {
+    if (e.target.closest(".fsb-w-talk-toggle")) {
+      e.stopPropagation();
+      playSfx("blip");
+      inlineTalkOpen = !inlineTalkOpen;
+      renderInlineTalkPanel(widget, charKey, displayName);
+      if (inlineTalkOpen) document.getElementById("fsb_w_talk_input")?.focus();
+      return;
+    }
     if (e.target.closest(".fsb-w-whisper")) {
       e.stopPropagation();
       const wBtn = e.target.closest(".fsb-w-whisper");
@@ -1152,6 +1261,8 @@ function renderMemoryWidget() {
       e.stopPropagation();
       playSfx("blip");
       widgetHiddenSession = true;
+      inlineTalkOpen = false;
+      document.getElementById("fsb_inline_talk_panel")?.remove();
       widget.remove();
       return;
     }
@@ -1236,9 +1347,89 @@ function injectMessageButtons() {
       btnHost.appendChild(btn);
     }
 
+    let povBtn = btnHost.querySelector(".fsb_pov_btn");
+    if (!povBtn && !chat[mesid].is_user) {
+      povBtn = document.createElement("div");
+      povBtn.className = "mes_button fsb_scrap_btn fsb_pov_btn";
+      povBtn.textContent = "🪞";
+      povBtn.title = "이 장면 캐릭터 1인칭 속마음 외전 생성";
+      povBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        playSfx("open");
+        openPovMirrorPopup(mesid);
+      });
+      btnHost.appendChild(povBtn);
+    }
+
     const scraped = isMessageScraped(entry, chat[mesid].mes || "");
     btn.classList.toggle("fsb_scraped", scraped);
   });
+}
+
+async function openPovMirrorPopup(mesid) {
+  const charKey = getCurrentCharKey();
+  if (!charKey || !chat[mesid]) {
+    toastr?.info?.("캐릭터 채팅방에서만 사용할 수 있어요.");
+    return;
+  }
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const displayName = getDisplayName(entry);
+
+  const box = document.createElement("div");
+  box.style.cssText = "display:flex;flex-direction:column;gap:10px;text-align:left;";
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <b>🪞 ${escapeHtml(displayName)}의 1인칭 속마음 외전</b>
+      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
+    </div>
+    <div class="fsb_pov_popup_body" id="fsb_pov_body">⏳ ${escapeHtml(displayName)}의 1인칭 속마음을 작성하는 중입니다...</div>
+  `;
+
+  let generatedText = "";
+  const runPov = async () => {
+    const bodyEl = box.querySelector("#fsb_pov_body");
+    const regenBtn = box.querySelector("#fsb_pov_regen");
+    if (bodyEl) bodyEl.textContent = `⏳ ${displayName}의 1인칭 속마음을 작성하는 중입니다...`;
+    if (regenBtn) regenBtn.disabled = true;
+    try {
+      generatedText = await generatePovMirror(charKey, mesid);
+      if (bodyEl) bodyEl.textContent = generatedText || "내용을 생성하지 못했습니다.";
+      playSfx("next");
+    } catch (err) {
+      if (bodyEl) bodyEl.textContent = `생성 실패: ${err?.message || "오류"}`;
+    } finally {
+      if (regenBtn) regenBtn.disabled = false;
+    }
+  };
+
+  box.querySelector("#fsb_pov_regen").onclick = () => {
+    playSfx("blip");
+    runPov();
+  };
+  runPov();
+
+  const saveIt = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
+    okButton: "📖 일기·연대기에 소장하기",
+    cancelButton: "닫기",
+    wide: true,
+  });
+
+  if (saveIt && generatedText) {
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    en.diaries.unshift({
+      id: `pov_${Date.now()}`,
+      kind: "pov",
+      title: `🪞 ${displayName}의 1인칭 시점 외전`,
+      content: generatedText,
+      turn: en.totalTurnsSeen,
+      createdAt: Date.now(),
+    });
+    saveStore(st);
+    playSfx("save");
+    toastr?.success?.("[일기·연대기]에 1인칭 외전을 소장했어요!");
+  }
 }
 
 function stripInfoBlocks(text) {
@@ -2957,6 +3148,17 @@ function initSettingsPanel() {
       saveSettingsDebounced();
     };
   }
+  const povProfSel = document.getElementById("fsb_pov_profile_select");
+  if (povProfSel) {
+    const profiles = getConnectionProfiles();
+    povProfSel.innerHTML =
+      `<option value="">현재 활성 메인 프로필 사용</option>` +
+      profiles.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === s.povProfileId ? "selected" : ""}>${escapeHtml(p.name || p.id)}</option>`).join("");
+    povProfSel.onchange = () => {
+      s.povProfileId = povProfSel.value;
+      saveSettingsDebounced();
+    };
+  }
   if (openBtn) openBtn.onclick = () => openScrapbookModal("cards");
   if (updBtn) updBtn.onclick = () => selfUpdateExtension(updStatus);
   const resetAllBtn = document.getElementById("fsb_reset_all_btn");
@@ -3022,6 +3224,7 @@ jQuery(async () => {
     });
     eventSource.on(event_types.MESSAGE_RECEIVED, () => {
       removeGenBadge();
+      inlineTalkHistory = [];
       syncTurnCounter();
       const charKey = getCurrentCharKey();
       if (charKey) {
