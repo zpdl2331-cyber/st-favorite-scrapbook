@@ -126,10 +126,14 @@
 }
 #fsb_memory_widget .fsb-w-quote {
   font-size: 0.9em;
-  opacity: 0.82;
-  white-space: nowrap;
+  opacity: 0.88;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 #fsb_memory_widget .fsb-w-actions {
   display: flex;
@@ -1154,6 +1158,13 @@ dialog:has(.fsb_fullscreen) {
   flex-direction: column;
   align-items: center;
   gap: 10px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fsb_lightbox_inner.dragging {
+  cursor: grabbing;
 }
 .fsb_lightbox_img_wrap {
   position: relative;
@@ -1168,16 +1179,35 @@ dialog:has(.fsb_fullscreen) {
   height: auto;
   border-radius: 14px;
   object-fit: contain;
-  border: 2px solid rgba(255, 160, 200, 0.65);
+  border: 2px solid rgba(255, 160, 200, 0.72);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
   background: rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.fsb_lightbox_x_top {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  background: rgba(24, 18, 30, 0.92);
+  color: #fff;
+  font-size: 1em;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
 }
 .fsb_lightbox_nav {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.14);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  background: rgba(24, 18, 30, 0.88);
   color: #fff;
   font-size: 1.05em;
   cursor: pointer;
@@ -1185,23 +1215,30 @@ dialog:has(.fsb_fullscreen) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 .fsb_lightbox_nav:hover {
-  background: rgba(255, 130, 180, 0.45);
+  background: rgba(255, 130, 180, 0.65);
 }
 .fsb_lightbox_footer {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   color: #fff;
-  font-size: 0.9em;
+  font-size: 0.86em;
+  background: rgba(20, 16, 28, 0.88);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 .fsb_lightbox_close {
-  padding: 5px 14px;
+  padding: 4px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 150, 170, 0.75);
+  background: rgba(190, 45, 75, 0.92);
   color: #fff;
+  font-weight: 700;
   cursor: pointer;
   font-size: 0.88em;
 }
@@ -1276,7 +1313,19 @@ dialog:has(.fsb_fullscreen) {
   }
   #fsb_memory_widget {
     margin: 4px 6px;
-    padding: 6px 9px;
+    padding: 7px 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #fsb_memory_widget .fsb-w-left {
+    flex: 1 1 100%;
+  }
+  #fsb_memory_widget .fsb-w-quote {
+    -webkit-line-clamp: 3;
+    font-size: 0.88em;
+  }
+  #fsb_memory_widget .fsb-w-actions {
+    margin-left: auto;
   }
   .fsb_lightbox_img {
     max-width: 74vw;
