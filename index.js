@@ -2469,6 +2469,8 @@ async function openScrapbookModal(initialTab = "cards") {
 
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
   let activeTab = initialTab; // cards | custom | intro
+  let diarySubTab = "diary"; // diary | pov | timeline
+  const expandedCards = new Set();
   let introStep = 0; // 0: 타이틀 | 1: 이름 | 2: 도트 캐릭터 | 3: 방 분위기 | 4: 완료
   let activeTag = "전체";
   let searchQuery = "";
@@ -3002,64 +3004,114 @@ async function openScrapbookModal(initialTab = "cards") {
 
   function renderDiaryTab(body, entry, displayName) {
     const diaries = entry.diaries || [];
+    const diaryOnly = diaries.filter((d) => d.kind !== "pov");
+    const povOnly = diaries.filter((d) => d.kind === "pov");
     const timeline = [
       ...(entry.scraps || []).map((s) => ({ ts: s.createdAt, label: "💌 명장면", text: s.translatedText || s.originalText || "" })),
       ...(entry.items || []).map((i) => ({ ts: i.createdAt, label: `${i.emoji || "🎁"} 기념품`, text: `${i.name}${i.desc ? ` — ${i.desc}` : ""}` })),
-      ...diaries.map((d) => ({ ts: d.createdAt, label: d.kind === "letter" ? "💌 기념 편지" : "📖 비밀 일기", text: `${d.title}: ${d.content}` })),
+      ...diaries.map((d) => ({
+        ts: d.createdAt,
+        label: d.kind === "letter" ? "💌 기념 편지" : d.kind === "pov" ? "🪞 1인칭 외전" : "📖 비밀 일기",
+        text: `${d.title}: ${d.content}`,
+      })),
     ].sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
-    body.innerHTML = `
-      <div class="fsb_section_box">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <div>
-            <b>📖 ${escapeHtml(displayName)}의 비밀 일기 &amp; 편지</b>
-            ${entry.relationSummary ? `<div class="fsb_hint" style="margin-top:2px;">현재 관계: <b>${escapeHtml(entry.relationSummary)}</b></div>` : ""}
+    const renderEntryCard = (d) => {
+      const isExp = expandedCards.has(d.id);
+      const isLong = (d.content || "").length > 150 || (d.content || "").split("\n").length > 4;
+      const icon = d.kind === "letter" ? "💌" : d.kind === "pov" ? "🪞" : "📖";
+      return `
+        <div class="fsb_photocard fsb_diary_card" data-did="${escapeHtml(d.id)}" style="padding:11px;">
+          <div class="fsb_card_top">
+            <b>${icon} ${escapeHtml(d.title)}</b>
+            <span>LV.${d.turn || 0} · ${formatDateKo(d.createdAt)}</span>
           </div>
-          <div class="fsb_btn_row">
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_diary">📖 오늘의 일기 열기</button>
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_letter">💌 기념 편지 받기</button>
+          <div class="fsb_diary_content ${isLong && !isExp ? "compact" : ""}">${escapeHtml(d.content)}</div>
+          ${d.giftLabel ? `<div class="fsb_card_memo" style="font-style:normal;">🎁 <b>함께 도착한 선물:</b> ${escapeHtml(d.giftLabel)}</div>` : ""}
+          <div class="fsb_card_actions">
+            <div class="fsb_card_actions_left">
+              ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_toggle">${isExp ? "▲ 접기" : "▼ 펼치기"}</button>` : ""}
+            </div>
+            <div class="fsb_card_actions_right">
+              <button type="button" class="menu_button fsb_mini_btn fsb_d_del">🗑️</button>
+            </div>
           </div>
-        </div>
-        ${
-          diaries.length === 0
-            ? `<div class="fsb_hint">RP를 나누다 오늘의 일기나 기념 편지를 열어보세요. 쌓인 추억에 따라 말투가 깊어집니다!</div>`
-            : diaries
-                .map(
-                  (d) => `
-                <div class="fsb_photocard" data-did="${escapeHtml(d.id)}" style="padding:12px;">
-                  <div class="fsb_card_top">
-                    <b>${d.kind === "letter" ? "💌" : "📖"} ${escapeHtml(d.title)}</b>
-                    <span>LV.${d.turn || 0} · ${formatDateKo(d.createdAt)}</span>
-                  </div>
-                  <div style="white-space:pre-wrap;line-height:1.6;font-size:0.92em;">${escapeHtml(d.content)}</div>
-                  ${d.giftLabel ? `<div class="fsb_card_memo" style="font-style:normal;">🎁 <b>함께 도착한 선물:</b> ${escapeHtml(d.giftLabel)}</div>` : ""}
-                  <div style="display:flex;justify-content:flex-end;">
-                    <button type="button" class="menu_button fsb_mini_btn fsb_d_del">🗑️</button>
-                  </div>
-                </div>`
-                )
-                .join("")
-        }
-      </div>
+        </div>`;
+    };
 
-      <div class="fsb_section_box" style="margin-top:10px;">
-        <b>🎬 우리의 여정 연대기 (${timeline.length})</b>
-        ${
-          timeline.length === 0
-            ? `<div class="fsb_hint">아직 기록된 여정이 없습니다.</div>`
-            : timeline
-                .slice(0, 20)
-                .map(
-                  (tl) => `
-                <div class="fsb-timeline-item">
-                  <div style="font-size:0.8em;opacity:0.8;">${formatDateKo(tl.ts)} · <b>${escapeHtml(tl.label)}</b></div>
-                  <div style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(tl.text.length > 140 ? tl.text.slice(0, 140) + "…" : tl.text)}</div>
-                </div>`
-                )
-                .join("")
-        }
+    let subBodyHtml = "";
+    if (diarySubTab === "diary") {
+      subBodyHtml = `
+        <div class="fsb_section_box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <b>📖 ${escapeHtml(displayName)}의 비밀 일기 &amp; 편지</b>
+              ${entry.relationSummary ? `<div class="fsb_hint" style="margin-top:2px;">현재 관계: <b>${escapeHtml(entry.relationSummary)}</b></div>` : ""}
+            </div>
+            <div class="fsb_btn_row">
+              <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_diary">📖 오늘의 일기 열기</button>
+              <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_letter">💌 기념 편지 받기</button>
+            </div>
+          </div>
+          ${
+            diaryOnly.length === 0
+              ? `<div class="fsb_hint">RP를 나누다 오늘의 일기나 기념 편지를 열어보세요. 쌓인 추억에 따라 말투가 깊어집니다!</div>`
+              : diaryOnly.map(renderEntryCard).join("")
+          }
+        </div>
+      `;
+    } else if (diarySubTab === "pov") {
+      subBodyHtml = `
+        <div class="fsb_section_box">
+          <div>
+            <b>🪞 ${escapeHtml(displayName)}의 1인칭 시점 외전</b>
+            <div class="fsb_hint" style="margin-top:2px;">채팅창 말풍선 옆 <b>🪞 버튼</b>으로 생성해 소장한 장면별 속마음 외전입니다.</div>
+          </div>
+          ${
+            povOnly.length === 0
+              ? `<div class="fsb_hint">아직 소장한 1인칭 외전이 없어요. 채팅창 말풍선 옆 <b>🪞 버튼</b>을 눌러보세요!</div>`
+              : povOnly.map(renderEntryCard).join("")
+          }
+        </div>
+      `;
+    } else {
+      subBodyHtml = `
+        <div class="fsb_section_box">
+          <b>🎬 우리의 여정 연대기 (${timeline.length})</b>
+          ${
+            timeline.length === 0
+              ? `<div class="fsb_hint">아직 기록된 여정이 없습니다.</div>`
+              : timeline
+                  .slice(0, 30)
+                  .map(
+                    (tl) => `
+                  <div class="fsb-timeline-item">
+                    <div style="font-size:0.8em;opacity:0.8;">${formatDateKo(tl.ts)} · <b>${escapeHtml(tl.label)}</b></div>
+                    <div style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(tl.text.length > 140 ? tl.text.slice(0, 140) + "…" : tl.text)}</div>
+                  </div>`
+                  )
+                  .join("")
+          }
+        </div>
+      `;
+    }
+
+    body.innerHTML = `
+      <div class="fsb_subtabs" style="margin-bottom:10px;">
+        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "diary" ? "active" : ""}" data-dsub="diary">📖 일기·편지 (${diaryOnly.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "pov" ? "active" : ""}" data-dsub="pov">🪞 1인칭 외전 (${povOnly.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "timeline" ? "active" : ""}" data-dsub="timeline">🎬 여정 연대기 (${timeline.length})</button>
       </div>
+      ${subBodyHtml}
     `;
+
+    body.querySelectorAll("[data-dsub]").forEach((btn) => {
+      btn.onclick = () => {
+        playSfx("blip");
+        diarySubTab = btn.getAttribute("data-dsub");
+        renderModal();
+      };
+    });
 
     const runGen = async (kind, btn, label) => {
       playSfx("blip");
@@ -3101,11 +3153,22 @@ async function openScrapbookModal(initialTab = "cards") {
       }
     };
 
-    body.querySelector("#fsb_d_gen_diary").onclick = (e) => runGen("diary", e.currentTarget, "📖 오늘의 일기 열기");
-    body.querySelector("#fsb_d_gen_letter").onclick = (e) => runGen("letter", e.currentTarget, "💌 기념 편지 받기");
+    const genDiaryBtn = body.querySelector("#fsb_d_gen_diary");
+    const genLetterBtn = body.querySelector("#fsb_d_gen_letter");
+    if (genDiaryBtn) genDiaryBtn.onclick = (e) => runGen("diary", e.currentTarget, "📖 오늘의 일기 열기");
+    if (genLetterBtn) genLetterBtn.onclick = (e) => runGen("letter", e.currentTarget, "💌 기념 편지 받기");
 
     body.querySelectorAll("[data-did]").forEach((row) => {
       const did = row.getAttribute("data-did");
+      const togBtn = row.querySelector(".fsb_d_toggle");
+      if (togBtn) {
+        togBtn.onclick = () => {
+          playSfx("blip");
+          if (expandedCards.has(did)) expandedCards.delete(did);
+          else expandedCards.add(did);
+          renderModal();
+        };
+      }
       row.querySelector(".fsb_d_del").onclick = () => {
         playSfx("blip");
         const st = loadStore();
@@ -3357,8 +3420,13 @@ async function openScrapbookModal(initialTab = "cards") {
           ? `<div class="fsb_empty_state">아직 간직한 순간이 없어요 💌<br/>채팅방에서 마음에 드는 말풍선 옆 <b>💌 버튼</b>을 눌러 첫 스크랩을 남겨보세요!</div>`
           : `<div class="fsb_card_grid">
               ${filtered
-                .map(
-                  (sc) => `
+                .map((sc) => {
+                  const isExp = expandedCards.has(sc.id);
+                  const totalLen = (sc.originalText || "").length + (sc.translatedText || "").length;
+                  const isLong = totalLen > 140 || (sc.originalText || "").includes("\n");
+                  const primaryText = sc.translatedText || sc.originalText || "";
+                  const secondaryText = sc.translatedText && sc.originalText ? sc.originalText : "";
+                  return `
                   <div class="fsb_photocard" data-id="${escapeHtml(sc.id)}">
                     <div class="fsb_card_top">
                       <div class="fsb_card_author">
@@ -3367,9 +3435,9 @@ async function openScrapbookModal(initialTab = "cards") {
                       </div>
                       <span>${formatDateKo(sc.createdAt)}</span>
                     </div>
-                    <div class="fsb_card_body">
-                      ${sc.originalText ? `<div>${escapeHtml(sc.originalText)}</div>` : ""}
-                      ${sc.translatedText ? `<div class="fsb_card_trans">${escapeHtml(sc.translatedText)}</div>` : ""}
+                    <div class="fsb_card_body ${isLong && !isExp ? "compact" : "expanded"}">
+                      ${primaryText ? `<div>${escapeHtml(primaryText)}</div>` : ""}
+                      ${secondaryText && (!isLong || isExp) ? `<div class="fsb_card_trans">${escapeHtml(secondaryText)}</div>` : ""}
                     </div>
                     ${sc.memo ? `<div class="fsb_card_memo">“${escapeHtml(sc.memo)}”</div>` : ""}
                     ${
@@ -3379,14 +3447,15 @@ async function openScrapbookModal(initialTab = "cards") {
                     }
                     <div class="fsb_card_actions">
                       <div class="fsb_card_actions_left">
+                        ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_act_expand">${isExp ? "▲ 접기" : "▼ 펼치기"}</button>` : ""}
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_copy">📋 복사</button>
                       </div>
                       <div class="fsb_card_actions_right">
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_del">🗑️</button>
                       </div>
                     </div>
-                  </div>`
-                )
+                  </div>`;
+                })
                 .join("")}
             </div>`
       }
@@ -3415,6 +3484,16 @@ async function openScrapbookModal(initialTab = "cards") {
       const scId = cardEl.getAttribute("data-id");
       const sc = scraps.find((x) => x.id === scId);
       if (!sc) return;
+
+      const expBtn = cardEl.querySelector(".fsb_act_expand");
+      if (expBtn) {
+        expBtn.onclick = () => {
+          playSfx("blip");
+          if (expandedCards.has(scId)) expandedCards.delete(scId);
+          else expandedCards.add(scId);
+          renderModal();
+        };
+      }
 
       cardEl.querySelector(".fsb_act_copy").onclick = async () => {
         playSfx("blip");
