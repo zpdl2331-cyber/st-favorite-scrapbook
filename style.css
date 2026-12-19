@@ -1002,6 +1002,7 @@ dialog:has(.fsb_fullscreen) {
   width: 34px;
   height: 34px;
   flex-shrink: 0;
+  cursor: pointer;
 }
 .fsb-w-photo {
   width: 34px;

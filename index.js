@@ -840,7 +840,7 @@ function renderMemoryWidget() {
   let leftBadgeHtml = `<div class="fsb-w-mood-badge" title="현재 분위기">${moodEmoji}</div>`;
   if ((badgeMode === "photo" || badgeMode === "both") && visualUrl) {
     leftBadgeHtml = `
-      <div class="fsb-w-photo-wrap" title="정실노트 열기">
+      <div class="fsb-w-photo-wrap" title="클릭하면 사진을 크게 볼 수 있어요!">
         <img class="fsb-w-photo" src="${escapeHtml(visualUrl)}" alt="" />
         ${badgeMode === "both" ? `<span class="fsb-w-mini-mood">${moodEmoji}</span>` : ""}
       </div>
@@ -888,6 +888,11 @@ function renderMemoryWidget() {
   renderWaitHighlightPanel(widget, charKey, displayName);
 
   widget.onclick = async (e) => {
+    if (e.target.closest(".fsb-w-photo-wrap")) {
+      e.stopPropagation();
+      openPhotoLightbox(charKey);
+      return;
+    }
     if (e.target.closest(".fsb-w-pick-toggle")) {
       e.stopPropagation();
       playSfx("blip");
