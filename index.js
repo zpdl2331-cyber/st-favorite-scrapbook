@@ -44,6 +44,21 @@ const SFX_MAP = {
 const sfxSampleCache = new Map(); // filename -> { buffer, startSec, durSec, gainVal }
 const sfxLoadingMap = new Map();
 let sfxPreloadedAll = false;
+let sfxLimiterNode = null;
+
+function getSfxDestination() {
+  if (!audioCtx) return null;
+  if (!sfxLimiterNode || sfxLimiterNode.context !== audioCtx) {
+    sfxLimiterNode = audioCtx.createDynamicsCompressor();
+    sfxLimiterNode.threshold.setValueAtTime(-10, audioCtx.currentTime);
+    sfxLimiterNode.knee.setValueAtTime(12, audioCtx.currentTime);
+    sfxLimiterNode.ratio.setValueAtTime(8, audioCtx.currentTime);
+    sfxLimiterNode.attack.setValueAtTime(0.003, audioCtx.currentTime);
+    sfxLimiterNode.release.setValueAtTime(0.12, audioCtx.currentTime);
+    sfxLimiterNode.connect(audioCtx.destination);
+  }
+  return sfxLimiterNode;
+}
 
 function getSettings() {
   if (!extension_settings[MODULE_NAME]) {
@@ -65,24 +80,24 @@ function analyzeAudioSample(buffer, fileName) {
   for (let i = 0; i < data.length; i++) {
     const a = Math.abs(data[i]);
     if (a > peak) peak = a;
-    if (firstIdx < 0 && a > 0.012) firstIdx = i;
-    if (a > 0.008) lastIdx = i;
+    if (firstIdx < 0 && a > 0.01) firstIdx = i;
+    if (a > 0.006) lastIdx = i;
   }
   if (firstIdx < 0) firstIdx = 0;
   const startSec = Math.max(0, firstIdx / sr - 0.005);
-  const endSec = Math.min(buffer.duration, lastIdx / sr + 0.035);
+  const endSec = Math.min(buffer.duration, lastIdx / sr + 0.04);
   const durSec = Math.max(0.05, endSec - startSec);
 
-  // 활성 구간 RMS 계산 후 파일별 볼륨 편차 자동 평준화
+  // 활성 구간 RMS 계산 후 작은 소리도 또렷하게 평준화 (리미터로 피크 보호)
   let sumSq = 0;
   const count = Math.max(1, lastIdx - firstIdx);
   for (let i = firstIdx; i <= lastIdx; i++) {
     sumSq += data[i] * data[i];
   }
-  const rms = Math.sqrt(sumSq / count) || 0.05;
-  const targetRms = fileName === "type.mp3" ? 0.13 : 0.16;
-  const maxSafeGain = peak > 0 ? 0.88 / peak : 1.0;
-  const gainVal = Math.min(maxSafeGain, Math.max(0.25, targetRms / rms));
+  const rms = Math.sqrt(sumSq / count) || 0.04;
+  const targetRms = fileName === "type.mp3" ? 0.18 : 0.24;
+  const maxSafeGain = peak > 0 ? 1.8 / peak : 2.5;
+  const gainVal = Math.min(3.2, Math.min(maxSafeGain, Math.max(0.35, targetRms / rms)));
 
   return { buffer, startSec, durSec, gainVal };
 }
@@ -123,7 +138,7 @@ function playDecodedSample(sample, fileName) {
   const gain = audioCtx.createGain();
   gain.gain.setValueAtTime(sample.gainVal, audioCtx.currentTime);
   src.connect(gain);
-  gain.connect(audioCtx.destination);
+  gain.connect(getSfxDestination() || audioCtx.destination);
   src.start(0, sample.startSec, sample.durSec);
 }
 
