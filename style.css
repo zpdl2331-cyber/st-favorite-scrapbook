@@ -101,6 +101,9 @@
   color: var(--SmartThemeBodyColor, inherit);
   font-size: 0.83em;
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   box-shadow: 2px 5px 18px rgba(0, 0, 0, 0.28);
   transition: transform 0.12s ease, border-color 0.15s ease;
 }
@@ -126,7 +129,7 @@
 .fsb-bookmark-tab {
   display: flex;
   align-items: center;
-  padding: 6px 18px 6px 0;
+  padding: 10px 34px 10px 0;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;

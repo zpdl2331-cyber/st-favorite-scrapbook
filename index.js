@@ -922,6 +922,7 @@ function renderMemoryWidget() {
       startX = e.clientX;
       startY = e.clientY;
       startTop = bookmarkTopPct;
+      dock.style.transition = "none";
       handle.setPointerCapture?.(e.pointerId);
     };
     handle.onpointermove = (e) => {
@@ -929,12 +930,13 @@ function renderMemoryWidget() {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
-      if (dx > 24) {
+      if (dx > 22 && Math.abs(dx) >= Math.abs(dy)) {
         dragging = false;
+        dock.style.transition = "";
         expandDrawer(e);
         return;
       }
-      if (Math.abs(dy) > 8) {
+      if (Math.abs(dy) > 4) {
         const deltaPct = (dy / Math.max(300, window.innerHeight)) * 100;
         bookmarkTopPct = Math.max(8, Math.min(82, startTop + deltaPct));
         dock.style.top = `${bookmarkTopPct}dvh`;
@@ -943,6 +945,7 @@ function renderMemoryWidget() {
     handle.onpointerup = (e) => {
       if (!dragging) return;
       dragging = false;
+      dock.style.transition = "";
       if (!moved) {
         expandDrawer(e);
       } else {
@@ -951,6 +954,7 @@ function renderMemoryWidget() {
     };
     handle.onpointercancel = () => {
       dragging = false;
+      dock.style.transition = "";
     };
     widget.onclick = (e) => {
       e.stopPropagation();
@@ -1019,13 +1023,15 @@ function renderMemoryWidget() {
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragStartTop = bookmarkTopPct;
+    dock.style.transition = "none";
+    widget.setPointerCapture?.(e.pointerId);
   };
   widget.onpointermove = (e) => {
     if (!openDragging) return;
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
-    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) openMoved = true;
-    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) openMoved = true;
+    if (Math.abs(dy) > 4 && Math.abs(dy) >= Math.abs(dx)) {
       const deltaPct = (dy / Math.max(300, window.innerHeight)) * 100;
       bookmarkTopPct = Math.max(8, Math.min(82, dragStartTop + deltaPct));
       dock.style.top = `${bookmarkTopPct}dvh`;
@@ -1034,9 +1040,10 @@ function renderMemoryWidget() {
   widget.onpointerup = (e) => {
     if (!openDragging) return;
     openDragging = false;
+    dock.style.transition = "";
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
-    if (dx < -45 && Math.abs(dy) < 40) {
+    if (dx < -40 && Math.abs(dy) < 40) {
       justExpandedAt = Date.now();
       widgetCollapsed = true;
       inlineTalkOpen = false;
@@ -1053,6 +1060,7 @@ function renderMemoryWidget() {
   };
   widget.onpointercancel = () => {
     openDragging = false;
+    dock.style.transition = "";
   };
 
   widget.onclick = async (e) => {
@@ -1553,9 +1561,9 @@ function positionFloatScrapBtn(sel) {
     btn.style.display = "inline-flex";
     const btnW = btn.offsetWidth || 124;
     const left = Math.min(window.innerWidth - btnW - 10, Math.max(10, rect.left));
-    let top = rect.bottom + 54;
+    let top = rect.bottom + 72;
     if (top + 42 > window.innerHeight) {
-      top = Math.max(10, rect.top - 54);
+      top = Math.max(10, rect.top - 72);
     }
     btn.style.left = `${Math.round(left)}px`;
     btn.style.top = `${Math.round(top)}px`;
