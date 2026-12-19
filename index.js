@@ -1130,6 +1130,13 @@ function applyInputPlaceholder() {
   }
 }
 
+let inlineTalkOpen = false;
+let waitPanelOpen = false;
+let waitTab = "dialogue";
+let waitData = null;
+let waitReactionText = "";
+const waitSavedKeys = new Set();
+
 function renderMemoryWidget() {
   const existing = document.getElementById("fsb_memory_widget");
   const s = getSettings();
@@ -1209,12 +1216,97 @@ function renderMemoryWidget() {
     quoteHtml = `“${escapeHtml(short)}”`;
   }
 
-let inlineTalkOpen = false;
-let waitPanelOpen = false;
-let waitTab = "dialogue";
-let waitData = null;
-let waitReactionText = "";
-const waitSavedKeys = new Set();
+  const equippedCount = (entry.items || []).filter((i) => i.equipped).length;
+  const noticeBadge = entry.pendingNotice ? `<span class="fsb-w-alert">${escapeHtml(entry.pendingNotice)}</span>` : "";
+
+  widget.title = "클릭하면 추억 보관함이 열립니다";
+  widget.innerHTML = `
+    <div class="fsb-w-left">
+      <div class="fsb-w-mood-badge" title="현재 RP 분위기">${moodEmoji}</div>
+      <div class="fsb-w-info">
+        <div class="fsb-w-stats">${escapeHtml(displayName)} · LV.${entry.totalTurnsSeen} · 💌 ${scraps.length}${equippedCount ? ` · 🎁 ${equippedCount}` : ""}${noticeBadge}</div>
+        <div class="fsb-w-quote">${quoteHtml}</div>
+      </div>
+    </div>
+    <div class="fsb-w-actions">
+      <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 명대사·명서술 골라 담기">✨</button>
+      <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="위젯 아래에 바로 미니토크 펼치기">✍️</button>
+      <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
+      <button type="button" class="fsb-w-icon-btn fsb-w-hide" title="이번 세션에서 숨기기">✕</button>
+    </div>
+  `;
+
+  if (!existing) chatEl.parentElement.insertBefore(widget, chatEl);
+  renderInlineTalkPanel(widget, charKey, displayName);
+  renderWaitHighlightPanel(widget, charKey, displayName);
+
+  widget.onclick = async (e) => {
+    if (e.target.closest(".fsb-w-pick-toggle")) {
+      e.stopPropagation();
+      playSfx("blip");
+      const fresh = extractLastTurnHighlights();
+      if (!waitData || (fresh && waitData.mesid !== fresh.mesid)) {
+        waitData = fresh;
+      }
+      waitPanelOpen = !waitPanelOpen;
+      renderWaitHighlightPanel(widget, charKey, displayName);
+      if (waitPanelOpen && waitData) evaluateWaitNarrations(waitData);
+      return;
+    }
+    if (e.target.closest(".fsb-w-talk-toggle")) {
+      e.stopPropagation();
+      playSfx("blip");
+      inlineTalkOpen = !inlineTalkOpen;
+      renderInlineTalkPanel(widget, charKey, displayName);
+      if (inlineTalkOpen) document.getElementById("fsb_w_talk_input")?.focus();
+      return;
+    }
+    if (e.target.closest(".fsb-w-whisper")) {
+      e.stopPropagation();
+      const wBtn = e.target.closest(".fsb-w-whisper");
+      playSfx("blip");
+      wBtn.textContent = "⏳";
+      try {
+        const w = await generateWhisperFromChat(charKey);
+        if (w) {
+          const st = loadStore();
+          const en = getCharEntry(st, charKey);
+          en.lastWhisper = w;
+          saveStore(st);
+          isGeneratingNow = false;
+          playSfx("next");
+        }
+      } catch (err) {
+        toastr?.error?.(err?.message || "속마음을 불러오지 못했습니다.");
+      } finally {
+        renderMemoryWidget();
+      }
+      return;
+    }
+    if (e.target.closest(".fsb-w-hide")) {
+      e.stopPropagation();
+      playSfx("blip");
+      widgetHiddenSession = true;
+      inlineTalkOpen = false;
+      waitPanelOpen = false;
+      document.getElementById("fsb_inline_talk_panel")?.remove();
+      document.getElementById("fsb_wait_panel")?.remove();
+      widget.remove();
+      return;
+    }
+    playSfx("open");
+    if (entry.pendingNotice) {
+      const targetTab = entry.pendingNotice.includes("타임캡슐") ? "memories" : "diary";
+      const st = loadStore();
+      const en = getCharEntry(st, charKey);
+      en.pendingNotice = "";
+      saveStore(st);
+      openScrapbookModal(targetTab);
+    } else {
+      openScrapbookModal("cards");
+    }
+  };
+}
 
 function extractLastTurnHighlights() {
   if (!Array.isArray(chat) || chat.length === 0) return null;
@@ -1275,7 +1367,6 @@ function extractLastTurnHighlights() {
   const srcParas = transParas.length ? transParas : origParas;
   const narrationCandidates = [];
   srcParas.forEach((p, idx) => {
-    // 대사가 섞인 문단은 대사 탭에 맡기고, 순수 서술 위주 문단만 추림
     if (/["“”][^"“”\n]{4,}["“”]/.test(p)) return;
     if (p.length < 24) return;
     let matchedOrig = "";
@@ -1519,97 +1610,6 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
       }
     };
   }
-}
-  const equippedCount = (entry.items || []).filter((i) => i.equipped).length;
-  const noticeBadge = entry.pendingNotice ? `<span class="fsb-w-alert">${escapeHtml(entry.pendingNotice)}</span>` : "";
-
-  widget.title = "클릭하면 추억 보관함이 열립니다";
-  widget.innerHTML = `
-    <div class="fsb-w-left">
-      <div class="fsb-w-mood-badge" title="현재 RP 분위기">${moodEmoji}</div>
-      <div class="fsb-w-info">
-        <div class="fsb-w-stats">${escapeHtml(displayName)} · LV.${entry.totalTurnsSeen} · 💌 ${scraps.length}${equippedCount ? ` · 🎁 ${equippedCount}` : ""}${noticeBadge}</div>
-        <div class="fsb-w-quote">${quoteHtml}</div>
-      </div>
-    </div>
-    <div class="fsb-w-actions">
-      <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 명대사·명서술 골라 담기">✨</button>
-      <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="위젯 아래에 바로 미니토크 펼치기">✍️</button>
-      <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
-      <button type="button" class="fsb-w-icon-btn fsb-w-hide" title="이번 세션에서 숨기기">✕</button>
-    </div>
-  `;
-
-  if (!existing) chatEl.parentElement.insertBefore(widget, chatEl);
-  renderInlineTalkPanel(widget, charKey, displayName);
-  renderWaitHighlightPanel(widget, charKey, displayName);
-
-  widget.onclick = async (e) => {
-    if (e.target.closest(".fsb-w-pick-toggle")) {
-      e.stopPropagation();
-      playSfx("blip");
-      const fresh = extractLastTurnHighlights();
-      if (!waitData || (fresh && waitData.mesid !== fresh.mesid)) {
-        waitData = fresh;
-      }
-      waitPanelOpen = !waitPanelOpen;
-      renderWaitHighlightPanel(widget, charKey, displayName);
-      if (waitPanelOpen && waitData) evaluateWaitNarrations(waitData);
-      return;
-    }
-    if (e.target.closest(".fsb-w-talk-toggle")) {
-      e.stopPropagation();
-      playSfx("blip");
-      inlineTalkOpen = !inlineTalkOpen;
-      renderInlineTalkPanel(widget, charKey, displayName);
-      if (inlineTalkOpen) document.getElementById("fsb_w_talk_input")?.focus();
-      return;
-    }
-    if (e.target.closest(".fsb-w-whisper")) {
-      e.stopPropagation();
-      const wBtn = e.target.closest(".fsb-w-whisper");
-      playSfx("blip");
-      wBtn.textContent = "⏳";
-      try {
-        const w = await generateWhisperFromChat(charKey);
-        if (w) {
-          const st = loadStore();
-          const en = getCharEntry(st, charKey);
-          en.lastWhisper = w;
-          saveStore(st);
-          isGeneratingNow = false;
-          playSfx("next");
-        }
-      } catch (err) {
-        toastr?.error?.(err?.message || "속마음을 불러오지 못했습니다.");
-      } finally {
-        renderMemoryWidget();
-      }
-      return;
-    }
-    if (e.target.closest(".fsb-w-hide")) {
-      e.stopPropagation();
-      playSfx("blip");
-      widgetHiddenSession = true;
-      inlineTalkOpen = false;
-      waitPanelOpen = false;
-      document.getElementById("fsb_inline_talk_panel")?.remove();
-      document.getElementById("fsb_wait_panel")?.remove();
-      widget.remove();
-      return;
-    }
-    playSfx("open");
-    if (entry.pendingNotice) {
-      const targetTab = entry.pendingNotice.includes("타임캡슐") ? "memories" : "diary";
-      const st = loadStore();
-      const en = getCharEntry(st, charKey);
-      en.pendingNotice = "";
-      saveStore(st);
-      openScrapbookModal(targetTab);
-    } else {
-      openScrapbookModal("cards");
-    }
-  };
 }
 
 let isGeneratingNow = false;
