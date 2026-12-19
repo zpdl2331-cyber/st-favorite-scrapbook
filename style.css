@@ -72,6 +72,7 @@
 
 /* 채팅창 상단 추억 위젯 (현재 실리 테마 자동 맞춤) */
 #fsb_memory_widget {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -168,6 +169,7 @@
   border-left: 4px solid #f0b84d;
 }
 #fsb_inline_talk_panel {
+  flex-shrink: 0;
   margin: -2px 10px 6px 10px;
   padding: 8px 10px;
   border-radius: 0 0 10px 10px;
@@ -1105,6 +1107,7 @@ dialog:has(.fsb_fullscreen) {
 
 /* 대기 중 방금 턴 명대사·명서술 건지기 패널 */
 #fsb_wait_panel {
+  flex-shrink: 0;
   margin: 4px 8px 6px;
   padding: 8px 10px;
   border-radius: 10px;

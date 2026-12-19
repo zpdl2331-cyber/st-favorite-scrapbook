@@ -1220,10 +1220,14 @@ function extractLastTurnHighlights() {
   if (!Array.isArray(chat) || chat.length === 0) return null;
   let lastIdx = -1;
   for (let i = chat.length - 1; i >= 0; i--) {
-    if (!chat[i].is_user && chat[i].mes) {
-      lastIdx = i;
-      break;
-    }
+    const m = chat[i];
+    if (!m || m.is_user || !m.mes) continue;
+    // 생성 중인 마지막 빈/스트리밍 메시지("...")는 건너뛰고 직전 완성 턴을 잡음
+    if (isGeneratingNow && i === chat.length - 1) continue;
+    const stripped = stripInfoBlocks(m.mes).trim();
+    if (!stripped || stripped === "..." || stripped.length < 15) continue;
+    lastIdx = i;
+    break;
   }
   if (lastIdx < 0) return null;
 
@@ -1616,7 +1620,7 @@ function showGenBadge() {
   waitReactionText = "";
   const charKey = getCurrentCharKey();
   waitData = extractLastTurnHighlights();
-  if (waitData && (waitData.dialogues.length || waitData.narrations.length)) {
+  if (waitData && (waitData.dialogues.length || waitData.narrationCandidates?.length)) {
     waitPanelOpen = true;
   }
   if (genSafetyTimer) clearTimeout(genSafetyTimer);
