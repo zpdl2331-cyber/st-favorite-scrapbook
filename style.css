@@ -1061,6 +1061,13 @@ dialog:has(.fsb_fullscreen) {
   display: flex;
   gap: 5px;
   align-items: center;
+  flex-wrap: wrap;
+}
+#fsb_wait_panel .menu_button {
+  white-space: nowrap !important;
+  width: auto !important;
+  min-width: fit-content !important;
+  flex-shrink: 0 !important;
 }
 .fsb_wait_tabs .menu_button.active {
   background: rgba(255, 130, 180, 0.22) !important;
@@ -1072,6 +1079,8 @@ dialog:has(.fsb_fullscreen) {
   gap: 8px;
   overflow-x: auto;
   padding-bottom: 4px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .fsb_wait_card {
   flex: 0 0 230px;
@@ -1086,6 +1095,8 @@ dialog:has(.fsb_fullscreen) {
   border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
   font-size: 0.85em;
   line-height: 1.45;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .fsb_wait_card.ai-pick {
   border-color: rgba(255, 195, 90, 0.7);

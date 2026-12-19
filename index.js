@@ -1226,10 +1226,11 @@ function extractLastTurnHighlights() {
   const origParas = cleanOrig.split(/\n+/).map((p) => p.trim()).filter(Boolean);
   const transParas = cleanTrans ? cleanTrans.split(/\n+/).map((p) => p.trim()).filter(Boolean) : [];
   const srcParas = transParas.length ? transParas : origParas;
-  const narrations = [];
+  const narrationsRaw = [];
   srcParas.forEach((p, idx) => {
-    const strippedQuotes = p.replace(/["“”][^"“”\n]+["“”]/g, "").trim();
-    if (strippedQuotes.length < 12) return;
+    // 대사가 섞인 문단은 대사 탭에 맡기고, 순수 서술 위주 문단만 추림
+    if (/["“”][^"“”\n]{4,}["“”]/.test(p)) return;
+    if (p.length < 24) return;
     let matchedOrig = "";
     if (transParas.length) {
       if (origParas.length === transParas.length) {
@@ -1241,14 +1242,23 @@ function extractLastTurnHighlights() {
     } else {
       matchedOrig = p;
     }
-    narrations.push({
+    const lenScore = p.length >= 40 && p.length <= 200 ? 3 : p.length <= 280 ? 2 : 1;
+    const moodScore = /(눈|입술|손|심장|숨|목소리|시선|빛|어둠|기억|마음|따뜻|차가|조용|떨|가슴|숨결|미소|눈물)/.test(p) ? 2 : 0;
+    narrationsRaw.push({
       key: `${lastIdx}:n:${idx}`,
       display: p,
       originalText: matchedOrig,
       translatedText: transParas.length ? p : "",
       aiPick: false,
+      _score: lenScore + moodScore,
+      _idx: idx,
     });
   });
+
+  const narrations = narrationsRaw
+    .sort((a, b) => b._score - a._score || a._idx - b._idx)
+    .slice(0, 3)
+    .sort((a, b) => a._idx - b._idx);
 
   return { mesid: lastIdx, dialogues, narrations };
 }
@@ -3876,13 +3886,17 @@ jQuery(async () => {
       eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, handlePromptInjection);
     }
     eventSource.on(event_types.MESSAGE_SENT, () => {
-      setTimeout(refreshChatUI, 80);
+      setTimeout(() => {
+        showGenBadge();
+      }, 60);
     });
-    eventSource.on(event_types.GENERATION_STARTED, () => {
-      showGenBadge();
+    eventSource.on(event_types.GENERATION_STARTED, (_type, _opts, dryRun) => {
+      if (dryRun) return;
+      if (!isGeneratingNow) showGenBadge();
     });
     eventSource.on(event_types.GENERATION_ENDED, () => {
-      removeGenBadge();
+      const stopVisible = document.querySelector("#mes_stop")?.offsetParent !== null;
+      if (!stopVisible) removeGenBadge();
     });
     if (event_types.GENERATION_STOPPED) {
       eventSource.on(event_types.GENERATION_STOPPED, () => {
