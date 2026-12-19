@@ -1333,26 +1333,103 @@ function isMessageScraped(entry, mesText) {
 }
 
 let lastChatSelection = { text: "", mesid: null, ts: 0 };
+let floatScrapBtnTimer = null;
+
+function hideFloatScrapBtn() {
+  const btn = document.getElementById("fsb_float_scrap_btn");
+  if (btn) btn.style.display = "none";
+}
+
+function getOrCreateFloatScrapBtn() {
+  let btn = document.getElementById("fsb_float_scrap_btn");
+  if (btn) return btn;
+  btn = document.createElement("button");
+  btn.id = "fsb_float_scrap_btn";
+  btn.type = "button";
+  btn.className = "fsb_float_scrap_btn";
+  btn.textContent = "💌 이 문장 저장";
+  btn.style.display = "none";
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    captureChatSelection();
+  });
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const selText = lastChatSelection.text;
+    const mesid = lastChatSelection.mesid;
+    hideFloatScrapBtn();
+    if (mesid == null || !selText) return;
+    const mesEl = document.querySelector(`#chat .mes[mesid="${mesid}"]`);
+    playSfx("open");
+    openSaveScrapPopup(mesid, mesEl, selText);
+  });
+  document.body.appendChild(btn);
+  return btn;
+}
+
+function positionFloatScrapBtn(sel) {
+  try {
+    if (!getSettings().showMesButton) {
+      hideFloatScrapBtn();
+      return;
+    }
+    if (!sel || sel.rangeCount === 0) {
+      hideFloatScrapBtn();
+      return;
+    }
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      hideFloatScrapBtn();
+      return;
+    }
+    const btn = getOrCreateFloatScrapBtn();
+    btn.style.display = "inline-flex";
+    const btnW = btn.offsetWidth || 124;
+    const left = Math.min(window.innerWidth - btnW - 10, Math.max(10, rect.left));
+    let top = rect.bottom + 10;
+    if (top + 42 > window.innerHeight) {
+      top = Math.max(10, rect.top - 42);
+    }
+    btn.style.left = `${Math.round(left)}px`;
+    btn.style.top = `${Math.round(top)}px`;
+  } catch {}
+}
 
 function captureChatSelection() {
   try {
     const sel = window.getSelection?.();
     const txt = (sel?.toString() || "").trim();
-    if (!txt || txt.length < 2) return;
+    if (!txt || txt.length < 2) {
+      hideFloatScrapBtn();
+      return;
+    }
     const anchorNode = sel?.anchorNode;
     const el = anchorNode?.nodeType === 3 ? anchorNode.parentElement : anchorNode;
     const mesNode = el?.closest?.("#chat .mes");
-    if (!mesNode) return;
+    const mesTextNode = el?.closest?.("#chat .mes .mes_text");
+    if (!mesNode || !mesTextNode) {
+      hideFloatScrapBtn();
+      return;
+    }
     const mesid = Number(mesNode.getAttribute("mesid"));
     if (!Number.isNaN(mesid)) {
       lastChatSelection = { text: txt, mesid, ts: Date.now() };
+      positionFloatScrapBtn(sel);
     }
   } catch {}
 }
 
 if (typeof document !== "undefined" && !window.__fsbSelectionListenerBound) {
   window.__fsbSelectionListenerBound = true;
-  document.addEventListener("selectionchange", captureChatSelection);
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(floatScrapBtnTimer);
+    floatScrapBtnTimer = setTimeout(captureChatSelection, 90);
+  });
+  document.addEventListener("pointerup", () => {
+    setTimeout(captureChatSelection, 30);
+  });
 }
 
 function injectMessageButtons() {
@@ -1517,7 +1594,7 @@ function stripInfoBlocks(text) {
   return out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-async function openSaveScrapPopup(mesid, mesEl) {
+async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   const charKey = getCurrentCharKey();
   if (!charKey || !chat[mesid]) {
     toastr?.info?.("캐릭터 채팅방에서만 저장할 수 있어요.");
@@ -1532,18 +1609,38 @@ async function openSaveScrapPopup(mesid, mesEl) {
     lastChatSelection.mesid === mesid && Date.now() - lastChatSelection.ts < 15000
       ? lastChatSelection.text
       : "";
-  const selectedText = liveSel.length >= 2 ? liveSel : cachedSel;
-  const initialOriginal = selectedText || cleanOriginal;
+  const selectedText = explicitSelectedText || (liveSel.length >= 2 ? liveSel : cachedSel);
 
-  let initialTranslated = "";
-  if (mesEl && !selectedText) {
+  let cleanTranslated = "";
+  if (mesEl) {
     const clone = mesEl.querySelector(".mes_text")?.cloneNode(true);
     if (clone) {
       clone.querySelectorAll('style, script, details, .glm_info_block, pre, .status, [class*="info" i], [class*="status" i], [class*="inner" i], [class*="scene" i], [class*="hud" i]').forEach((el) => el.remove());
       const domText = stripInfoBlocks(clone.innerText || "");
       if (domText && domText !== cleanOriginal) {
-        initialTranslated = domText;
+        cleanTranslated = domText;
       }
+    }
+  }
+
+  const origParas = cleanOriginal.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const transParas = cleanTranslated ? cleanTranslated.split(/\n+/).map((p) => p.trim()).filter(Boolean) : [];
+
+  let initialOriginal = cleanOriginal;
+  let initialTranslated = cleanTranslated;
+  if (selectedText) {
+    const normSel = selectedText.replace(/\s+/g, " ").trim();
+    const normFull = fullOriginal.replace(/\s+/g, " ").trim();
+    const isFromOriginal = normFull.includes(normSel);
+    if (isFromOriginal || !cleanTranslated) {
+      initialOriginal = selectedText;
+      const matchIdx = origParas.findIndex((p) => p.replace(/\s+/g, " ").includes(normSel));
+      initialTranslated = matchIdx >= 0 && transParas[matchIdx] ? transParas[matchIdx] : "";
+    } else {
+      // 화면에 번역된 한글 문장을 드래그한 경우
+      initialTranslated = selectedText;
+      const matchIdx = transParas.findIndex((p) => p.replace(/\s+/g, " ").includes(normSel));
+      initialOriginal = matchIdx >= 0 && origParas[matchIdx] ? origParas[matchIdx] : "";
     }
   }
 
@@ -1611,6 +1708,7 @@ async function openSaveScrapPopup(mesid, mesEl) {
     setActivePickBtn("fsb_pick_clean");
     if (paraPicker) paraPicker.style.display = "none";
     origTa.value = cleanOriginal;
+    if (cleanTranslated) transTa.value = cleanTranslated;
   };
   wrap.querySelector("#fsb_pick_full").onclick = () => {
     playSfx("blip");
@@ -1621,13 +1719,15 @@ async function openSaveScrapPopup(mesid, mesEl) {
   wrap.querySelector("#fsb_pick_dlg").onclick = () => {
     playSfx("blip");
     const dlg = extractDialoguesOnly(cleanOriginal || fullOriginal);
-    if (!dlg) {
+    const dlgTr = cleanTranslated ? extractDialoguesOnly(cleanTranslated) : "";
+    if (!dlg && !dlgTr) {
       toastr?.info?.("따옴표로 묶인 대사를 찾지 못했어요.");
       return;
     }
     setActivePickBtn("fsb_pick_dlg");
     if (paraPicker) paraPicker.style.display = "none";
-    origTa.value = dlg;
+    if (dlg) origTa.value = dlg;
+    if (dlgTr) transTa.value = dlgTr;
   };
   wrap.querySelector("#fsb_pick_para").onclick = () => {
     playSfx("blip");
@@ -1637,18 +1737,15 @@ async function openSaveScrapPopup(mesid, mesEl) {
       return;
     }
     setActivePickBtn("fsb_pick_para");
-    const paras = cleanOriginal
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (!paras.length) {
+    const displayParas = transParas.length ? transParas : origParas;
+    if (!displayParas.length) {
       toastr?.info?.("나눌 수 있는 문단이 없어요.");
       return;
     }
     const chosen = new Set();
     paraPicker.innerHTML = `
-      <div class="fsb_hint" style="margin-bottom:4px;">원하는 문단만 터치해서 골라 담으세요 (다시 누르면 해제)</div>
-      ${paras
+      <div class="fsb_hint" style="margin-bottom:4px;">원하는 문단만 터치하세요 (원문·한글번역 함께 골라집니다)</div>
+      ${displayParas
         .map(
           (p, i) => `
           <div class="fsb_para_item" data-idx="${i}">
@@ -1671,8 +1768,28 @@ async function openSaveScrapPopup(mesid, mesEl) {
           item.classList.add("active");
           item.querySelector(".fsb_para_check").textContent = "☑";
         }
-        const picked = paras.filter((_, i) => chosen.has(i)).join("\n\n");
-        origTa.value = picked || cleanOriginal;
+        const sortedIdx = Array.from(chosen).sort((a, b) => a - b);
+        if (!sortedIdx.length) {
+          origTa.value = cleanOriginal;
+          transTa.value = cleanTranslated;
+          return;
+        }
+        if (transParas.length) {
+          transTa.value = sortedIdx.map((i) => transParas[i]).filter(Boolean).join("\n\n");
+          if (origParas.length === transParas.length) {
+            origTa.value = sortedIdx.map((i) => origParas[i]).filter(Boolean).join("\n\n");
+          } else {
+            const mappedOrig = sortedIdx
+              .map((i) => {
+                const oi = Math.round((i * Math.max(0, origParas.length - 1)) / Math.max(1, transParas.length - 1));
+                return origParas[oi];
+              })
+              .filter(Boolean);
+            origTa.value = Array.from(new Set(mappedOrig)).join("\n\n");
+          }
+        } else {
+          origTa.value = sortedIdx.map((i) => origParas[i]).filter(Boolean).join("\n\n");
+        }
       };
     });
     paraPicker.style.display = "flex";

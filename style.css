@@ -983,6 +983,27 @@ dialog:has(.fsb_fullscreen) {
   overflow: hidden;
   word-break: break-word;
 }
+.fsb_float_scrap_btn {
+  position: fixed;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 130, 180, 0.85);
+  background: var(--SmartThemeBlurTintColor, rgba(28, 22, 34, 0.94));
+  color: var(--SmartThemeBodyColor, #ffffff);
+  font-size: 0.85em;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.fsb_float_scrap_btn:hover {
+  transform: translateY(-1px);
+  border-color: #ff82b4;
+}
 
 .fsb_empty_state {
   text-align: center;
