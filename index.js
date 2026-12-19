@@ -841,8 +841,13 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
 
   const roleDesc =
     kind === "letter"
-      ? `오랜 시간(${entry.totalTurnsSeen}턴)을 함께한 기념으로 유저에게 건네는 진심 어린 짧은 편지`
+      ? `오랜 시간(${entry.totalTurnsSeen}턴)을 함께한 기념으로 유저에게 작은 선물과 함께 건네는 진심 어린 짧은 편지`
       : "오늘 대화가 끝난 뒤 캐릭터 혼자 조용히 적어 둔 짧은 비밀 일기";
+
+  const jsonSchema =
+    kind === "letter"
+      ? '{"title":"짧은 제목","content":"3~5문장의 편지 본문","relation":"현재 두 사람의 관계 한 줄","gift":{"emoji":"이모지1개","name":"선물 이름(예: 키쿠후쿠 모찌, 사파이어 핀)","desc":"선물에 대한 1줄 설명"}}'
+      : '{"title":"짧은 제목","content":"3~5문장의 비밀 일기 본문","relation":"현재 두 사람의 관계 한 줄"}';
 
   const prompt = [
     `당신은 '${ch?.name || entry.name}'입니다. 캐릭터의 성격과 말투를 100% 유지해 한국어로 ${roleDesc}를 작성하세요.`,
@@ -853,7 +858,7 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
     snippet ? `최근 대화:\n${snippet}` : "",
     "",
     "반드시 아래 JSON 형식으로만 출력하세요(코드블록 금지):",
-    '{"title":"짧은 제목","content":"3~5문장의 진심이 담긴 일기 또는 편지 본문","relation":"현재 두 사람의 관계를 정의하는 한 줄 (예: 서툴지만 서로를 놓지 못하는 사이)"}',
+    jsonSchema,
   ]
     .filter(Boolean)
     .join("\n");
@@ -2196,6 +2201,7 @@ async function openScrapbookModal(initialTab = "cards") {
                     <span>LV.${d.turn || 0} · ${formatDateKo(d.createdAt)}</span>
                   </div>
                   <div style="white-space:pre-wrap;line-height:1.6;font-size:0.92em;">${escapeHtml(d.content)}</div>
+                  ${d.giftLabel ? `<div class="fsb_card_memo" style="font-style:normal;">🎁 <b>함께 도착한 선물:</b> ${escapeHtml(d.giftLabel)}</div>` : ""}
                   <div style="display:flex;justify-content:flex-end;">
                     <button type="button" class="menu_button fsb_mini_btn fsb_d_del">🗑️</button>
                   </div>
@@ -2232,14 +2238,27 @@ async function openScrapbookModal(initialTab = "cards") {
         const res = await generateDiaryOrLetter(selectedKey, kind);
         const st = loadStore();
         const en = getCharEntry(st, selectedKey);
+        const giftLabel = kind === "letter" && res.gift?.name ? `${res.gift.emoji || "🎁"} ${res.gift.name}` : "";
         en.diaries.unshift({
           id: `dr_${Date.now()}`,
           kind,
           title: res.title || (kind === "letter" ? "기념 편지" : "오늘의 일기"),
           content: res.content || "",
+          giftLabel,
           turn: en.totalTurnsSeen,
           createdAt: Date.now(),
         });
+        if (giftLabel) {
+          en.items.unshift({
+            id: `it_${Date.now()}`,
+            emoji: res.gift.emoji || "🎁",
+            name: res.gift.name,
+            desc: res.gift.desc || `${displayName}의 편지와 함께 도착한 선물`,
+            equipped: true,
+            createdAt: Date.now(),
+          });
+          toastr?.success?.(`🎁 ${giftLabel} 선물이 [추억·기억]에 추가됐어요!`);
+        }
         if (res.relation) en.relationSummary = res.relation;
         saveStore(st);
         playSfx("save");
