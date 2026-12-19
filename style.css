@@ -52,17 +52,19 @@
 
 /* 말풍선 💌 버튼 */
 .fsb_scrap_btn {
-  opacity: 0.74;
-  transition: transform 0.15s ease, opacity 0.15s ease;
+  opacity: 0.86;
+  filter: drop-shadow(0 0 4px rgba(255, 130, 175, 0.55));
+  transition: transform 0.15s ease, opacity 0.15s ease, filter 0.15s ease;
   cursor: pointer;
 }
 .fsb_scrap_btn:hover {
   opacity: 1;
   transform: scale(1.14);
+  filter: drop-shadow(0 0 6px rgba(255, 110, 170, 0.8));
 }
 .fsb_scrap_btn.fsb_scraped {
   opacity: 1;
-  filter: drop-shadow(0 0 5px rgba(255, 130, 175, 0.75));
+  filter: drop-shadow(0 0 7px rgba(255, 95, 160, 0.92));
 }
 
 .fsb-pixel-img {
@@ -73,7 +75,7 @@
 /* 왼쪽 가장자리 초슬림 책갈피 드로어 */
 #fsb_bookmark_dock {
   position: fixed;
-  z-index: 9000;
+  z-index: 45;
   left: 0;
   transition: left 0.16s ease, top 0.08s ease;
 }

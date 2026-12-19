@@ -845,6 +845,28 @@ function saveBookmarkState() {
   } catch {}
 }
 
+const aiJobMap = new Map();
+
+function beginCancellableJob(jobKey, onCancel) {
+  const existing = aiJobMap.get(jobKey);
+  if (existing) {
+    if (Date.now() - existing.startedAt < 450) return null;
+    existing.cancelled = true;
+    aiJobMap.delete(jobKey);
+    try { onCancel?.(); } catch {}
+    playSfx("blip");
+    toastr?.info?.("작업을 취소했어요.");
+    return null;
+  }
+  const job = { cancelled: false, startedAt: Date.now() };
+  aiJobMap.set(jobKey, job);
+  return job;
+}
+
+function finishCancellableJob(jobKey, job) {
+  if (aiJobMap.get(jobKey) === job) aiJobMap.delete(jobKey);
+}
+
 let inlineTalkOpen = false;
 let waitPanelOpen = false;
 let waitTab = "dialogue";
@@ -879,6 +901,9 @@ function renderMemoryWidget() {
   dock.style.top = `${bookmarkTopPct}dvh`;
 
   if (!existingDock) {
+    ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "touchstart", "touchend"].forEach((evt) => {
+      dock.addEventListener(evt, (e) => e.stopPropagation());
+    });
     document.documentElement.appendChild(dock);
   }
 
@@ -1097,10 +1122,16 @@ function renderMemoryWidget() {
     if (e.target.closest(".fsb-w-whisper")) {
       e.stopPropagation();
       const wBtn = e.target.closest(".fsb-w-whisper");
+      const jobKey = `bar_whisper:${charKey}`;
+      const job = beginCancellableJob(jobKey, () => {
+        wBtn.textContent = "💬";
+      });
+      if (!job) return;
       playSfx("blip");
       wBtn.textContent = "⏳";
       try {
         const w = await generateWhisperFromChat(charKey);
+        if (job.cancelled) return;
         if (w) {
           const st = loadStore();
           const en = getCharEntry(st, charKey);
@@ -1111,9 +1142,10 @@ function renderMemoryWidget() {
           playSfx("next");
         }
       } catch (err) {
-        toastr?.error?.(err?.message || "속마음을 불러오지 못했습니다.");
+        if (!job.cancelled) toastr?.error?.(err?.message || "속마음을 불러오지 못했습니다.");
       } finally {
-        renderMemoryWidget();
+        finishCancellableJob(jobKey, job);
+        if (!job.cancelled) renderMemoryWidget();
       }
       return;
     }
@@ -1458,18 +1490,33 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
   const inp = panel.querySelector("#fsb_w_talk_input");
   const sendBtn = panel.querySelector("#fsb_w_talk_send");
   const doSend = async () => {
+    const jobKey = `bar_talk:${charKey}`;
+    if (aiJobMap.has(jobKey)) {
+      beginCancellableJob(jobKey, () => {
+        const stR = loadStore();
+        const enR = getCharEntry(stR, charKey);
+        if (enR.talkHistory.length && enR.talkHistory[enR.talkHistory.length - 1].role === "user") {
+          enR.talkHistory.pop();
+          saveStore(stR);
+        }
+        renderInlineTalkPanel(widget, charKey, displayName);
+      });
+      return;
+    }
     const txt = inp?.value?.trim();
     if (!txt || !sendBtn) return;
+    const job = beginCancellableJob(jobKey);
+    if (!job) return;
     playSfx("blip");
     inp.value = "";
-    sendBtn.disabled = true;
-    sendBtn.textContent = "⏳";
+    sendBtn.textContent = "⏳ 취소";
     const st1 = loadStore();
     const en1 = getCharEntry(st1, charKey);
     en1.talkHistory.push({ role: "user", text: txt });
     saveStore(st1);
     try {
       const reply = await replyMiniTalk(charKey, txt, en1.talkHistory.slice(0, -1));
+      if (job.cancelled) return;
       if (reply) {
         const st2 = loadStore();
         const en2 = getCharEntry(st2, charKey);
@@ -1479,10 +1526,13 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
         playSfx("next");
       }
     } catch (err) {
-      toastr?.error?.(err?.message || "대답을 불러오지 못했습니다.");
+      if (!job.cancelled) toastr?.error?.(err?.message || "대답을 불러오지 못했습니다.");
     } finally {
-      renderInlineTalkPanel(widget, charKey, displayName);
-      document.getElementById("fsb_w_talk_input")?.focus();
+      finishCancellableJob(jobKey, job);
+      if (!job.cancelled) {
+        renderInlineTalkPanel(widget, charKey, displayName);
+        document.getElementById("fsb_w_talk_input")?.focus();
+      }
     }
   };
   if (sendBtn) sendBtn.onclick = doSend;
@@ -1755,31 +1805,49 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
   const tagInput = box.querySelector("#fsb_pov_tags");
 
   box.querySelector("#fsb_pov_ai_meta").onclick = async (e) => {
-    playSfx("blip");
     const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.textContent = "⏳ 추천 중...";
-    const res = await summarizePovMeta(displayName, generatedText);
-    if (res.summary && sumInput) sumInput.value = res.summary;
-    if (res.tags?.length && tagInput) tagInput.value = res.tags.join(" ");
-    btn.disabled = false;
-    btn.textContent = "✨ 상황·태그 자동추천";
+    const jobKey = `pov_meta:${charKey}:${mesid}`;
+    const job = beginCancellableJob(jobKey, () => {
+      btn.textContent = "✨ 상황·태그 자동추천";
+    });
+    if (!job) return;
+    playSfx("blip");
+    btn.textContent = "⏳ 취소";
+    try {
+      const res = await summarizePovMeta(displayName, generatedText);
+      if (job.cancelled) return;
+      if (res.summary && sumInput) sumInput.value = res.summary;
+      if (res.tags?.length && tagInput) tagInput.value = res.tags.join(" ");
+    } finally {
+      finishCancellableJob(jobKey, job);
+      if (!job.cancelled) btn.textContent = "✨ 상황·태그 자동추천";
+    }
   };
 
   box.querySelector("#fsb_pov_regen").onclick = async (e) => {
-    playSfx("blip");
     const regenBtn = e.currentTarget;
     const bodyEl = box.querySelector("#fsb_pov_body");
-    regenBtn.disabled = true;
-    if (bodyEl) bodyEl.textContent = `⏳ ${displayName}의 1인칭 속마음을 다시 쓰는 중입니다...`;
+    const prevBody = bodyEl ? bodyEl.textContent : "";
+    const jobKey = `pov_regen:${charKey}:${mesid}`;
+    const job = beginCancellableJob(jobKey, () => {
+      regenBtn.textContent = "🔄 다시 생성";
+      if (bodyEl) bodyEl.textContent = prevBody;
+    });
+    if (!job) return;
+    playSfx("blip");
+    regenBtn.textContent = "⏳ 취소";
+    if (bodyEl) bodyEl.textContent = `⏳ ${displayName}의 1인칭 속마음을 다시 쓰는 중입니다... (다시 누르면 취소)`;
     try {
-      generatedText = await generatePovMirror(charKey, mesid);
+      const nextText = await generatePovMirror(charKey, mesid);
+      if (job.cancelled) return;
+      generatedText = nextText;
       if (bodyEl) bodyEl.textContent = generatedText || "내용을 생성하지 못했습니다.";
       playSfx("next");
     } catch (err) {
-      if (bodyEl) bodyEl.textContent = `생성 실패: ${err?.message || "오류"}`;
+      if (!job.cancelled && bodyEl) bodyEl.textContent = `생성 실패: ${err?.message || "오류"}`;
     } finally {
-      regenBtn.disabled = false;
+      finishCancellableJob(jobKey, job);
+      if (!job.cancelled) regenBtn.textContent = "🔄 다시 생성";
     }
   };
 
@@ -2095,21 +2163,29 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     paraPicker.style.display = "flex";
   };
   wrap.querySelector("#fsb_trans_now").onclick = async (e) => {
-    playSfx("blip");
     const btn = e.currentTarget;
+    const jobKey = `scrap_trans:${mesid}`;
+    const job = beginCancellableJob(jobKey, () => {
+      btn.textContent = "🌐 번역해서 담기";
+    });
+    if (!job) return;
     const src = origTa.value.trim();
-    if (!src) return;
-    btn.disabled = true;
-    btn.textContent = "⏳ 번역 중...";
+    if (!src) {
+      finishCancellableJob(jobKey, job);
+      return;
+    }
+    playSfx("blip");
+    btn.textContent = "⏳ 취소";
     try {
       const tr = await translateText(src);
+      if (job.cancelled) return;
       if (tr) transTa.value = tr;
       playSfx("next");
     } catch (err) {
-      toastr?.error?.(err?.message || "번역에 실패했습니다.");
+      if (!job.cancelled) toastr?.error?.(err?.message || "번역에 실패했습니다.");
     } finally {
-      btn.disabled = false;
-      btn.textContent = "🌐 번역해서 담기";
+      finishCancellableJob(jobKey, job);
+      if (!job.cancelled) btn.textContent = "🌐 번역해서 담기";
     }
   };
 
@@ -2615,13 +2691,21 @@ async function openScrapbookModal(initialTab = "cards") {
     };
 
     const triggerWhisper = async () => {
-      playSfx("blip");
       const txtEl = modal.querySelector("#fsb_modal_whisper_txt");
       const btnEl = modal.querySelector("#fsb_modal_whisper_btn");
-      if (txtEl) txtEl.textContent = "💭 지금 속마음을 읽는 중...";
-      if (btnEl) btnEl.disabled = true;
+      const prevHtml = txtEl ? txtEl.innerHTML : "";
+      const jobKey = `modal_whisper:${selectedKey}`;
+      const job = beginCancellableJob(jobKey, () => {
+        if (btnEl) btnEl.textContent = "💬 속마음";
+        if (txtEl) txtEl.innerHTML = prevHtml;
+      });
+      if (!job) return;
+      playSfx("blip");
+      if (txtEl) txtEl.textContent = "💭 지금 속마음을 읽는 중... (다시 누르면 취소)";
+      if (btnEl) btnEl.textContent = "⏳ 취소";
       try {
         const w = await generateWhisperFromChat(selectedKey, modal._whisperHistory);
+        if (job.cancelled) return;
         if (w) {
           modal._whisperHistory.push(w);
           const st = loadStore();
@@ -2637,9 +2721,10 @@ async function openScrapbookModal(initialTab = "cards") {
           txtEl.textContent = "아직 대화가 없어 속마음을 읽을 수 없어요.";
         }
       } catch (err) {
-        if (txtEl) txtEl.textContent = err?.message || "속마음을 불러오지 못했습니다.";
+        if (!job.cancelled && txtEl) txtEl.textContent = err?.message || "속마음을 불러오지 못했습니다.";
       } finally {
-        if (btnEl) btnEl.disabled = false;
+        finishCancellableJob(jobKey, job);
+        if (!job.cancelled && btnEl) btnEl.textContent = "💬 속마음";
       }
     };
 
@@ -2678,18 +2763,34 @@ async function openScrapbookModal(initialTab = "cards") {
       };
     }
     const sendMiniTalk = async () => {
+      const jobKey = `modal_talk:${selectedKey}`;
+      if (aiJobMap.has(jobKey)) {
+        beginCancellableJob(jobKey, () => {
+          const stR = loadStore();
+          const enR = getCharEntry(stR, selectedKey);
+          if (enR.talkHistory.length && enR.talkHistory[enR.talkHistory.length - 1].role === "user") {
+            enR.talkHistory.pop();
+            saveStore(stR);
+          }
+          renderMemoryWidget();
+          renderModal();
+        });
+        return;
+      }
       const txt = talkInput?.value?.trim();
       if (!txt || !talkSend) return;
+      const job = beginCancellableJob(jobKey);
+      if (!job) return;
       playSfx("blip");
       talkInput.value = "";
-      talkSend.disabled = true;
-      talkSend.textContent = "⏳";
+      talkSend.textContent = "⏳ 취소";
       const st1 = loadStore();
       const en1 = getCharEntry(st1, selectedKey);
       en1.talkHistory.push({ role: "user", text: txt });
       saveStore(st1);
       try {
         const reply = await replyMiniTalk(selectedKey, txt, en1.talkHistory.slice(0, -1));
+        if (job.cancelled) return;
         if (reply) {
           const st2 = loadStore();
           const en2 = getCharEntry(st2, selectedKey);
@@ -2699,13 +2800,16 @@ async function openScrapbookModal(initialTab = "cards") {
           playSfx("next");
         }
       } catch (err) {
-        toastr?.error?.(err?.message || "대답을 불러오지 못했습니다.");
+        if (!job.cancelled) toastr?.error?.(err?.message || "대답을 불러오지 못했습니다.");
       } finally {
-        renderMemoryWidget();
-        renderModal();
-        const logEl = modal.querySelector("#fsb_talk_log");
-        if (logEl) logEl.scrollTop = logEl.scrollHeight;
-        modal.querySelector("#fsb_talk_input")?.focus();
+        finishCancellableJob(jobKey, job);
+        if (!job.cancelled) {
+          renderMemoryWidget();
+          renderModal();
+          const logEl = modal.querySelector("#fsb_talk_log");
+          if (logEl) logEl.scrollTop = logEl.scrollHeight;
+          modal.querySelector("#fsb_talk_input")?.focus();
+        }
       }
     };
     if (talkSend) talkSend.onclick = sendMiniTalk;
@@ -2943,42 +3047,37 @@ async function openScrapbookModal(initialTab = "cards") {
     });
 
     const runGen = async (kind, btn, label) => {
+      const jobKey = `diary:${selectedKey}:${kind}`;
+      const job = beginCancellableJob(jobKey, () => {
+        btn.textContent = label;
+      });
+      if (!job) return;
       playSfx("blip");
-      btn.disabled = true;
-      btn.textContent = "⏳ 작성 중...";
+      btn.textContent = "⏳ 취소";
       try {
         const res = await generateDiaryOrLetter(selectedKey, kind);
+        if (job.cancelled) return;
         const st = loadStore();
         const en = getCharEntry(st, selectedKey);
-        const giftLabel = kind === "letter" && res.gift?.name ? `${res.gift.emoji || "🎁"} ${res.gift.name}` : "";
         en.diaries.unshift({
           id: `dr_${Date.now()}`,
           kind,
           title: res.title || (kind === "letter" ? "기념 편지" : "오늘의 일기"),
           content: res.content || "",
-          giftLabel,
           turn: en.totalTurnsSeen,
           createdAt: Date.now(),
         });
-        if (giftLabel) {
-          en.items.unshift({
-            id: `it_${Date.now()}`,
-            emoji: res.gift.emoji || "🎁",
-            name: res.gift.name,
-            desc: res.gift.desc || `${displayName}의 편지와 함께 도착한 선물`,
-            equipped: true,
-            createdAt: Date.now(),
-          });
-          toastr?.success?.(`🎁 ${giftLabel} 선물이 [추억·기억]에 추가됐어요!`);
-        }
         if (res.relation) en.relationSummary = res.relation;
         saveStore(st);
         playSfx("save");
         renderModal();
       } catch (err) {
-        toastr?.error?.(err?.message || "생성에 실패했습니다.");
-        btn.disabled = false;
-        btn.textContent = label;
+        if (!job.cancelled) {
+          toastr?.error?.(err?.message || "생성에 실패했습니다.");
+          btn.textContent = label;
+        }
+      } finally {
+        finishCancellableJob(jobKey, job);
       }
     };
 
@@ -3327,10 +3426,14 @@ async function openScrapbookModal(initialTab = "cards") {
     });
 
     body.querySelector("#fsb_c_ph_ai").onclick = async (e) => {
-      playSfx("blip");
       const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = "⏳ 5개 생성 중...";
+      const jobKey = `ph_ai:${selectedKey}`;
+      const job = beginCancellableJob(jobKey, () => {
+        btn.textContent = "✨ AI 5개 추천";
+      });
+      if (!job) return;
+      playSfx("blip");
+      btn.textContent = "⏳ 취소";
       try {
         const ch = characters.find((c) => (c.avatar || "") === selectedKey);
         const prompt = [
@@ -3349,6 +3452,7 @@ async function openScrapbookModal(initialTab = "cards") {
           .filter(Boolean)
           .join("\n");
         const rec = await callProfileAI([{ role: "user", content: prompt }], 220);
+        if (job.cancelled) return;
         const lines = rec
           .split(/\r?\n/)
           .map((l) => l.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, "").replace(/^["'「]+|["'」]+$/g, "").trim())
@@ -3359,10 +3463,10 @@ async function openScrapbookModal(initialTab = "cards") {
         }
         playSfx("flip");
       } catch (err) {
-        toastr?.error?.(err?.message || "추천 생성 실패");
+        if (!job.cancelled) toastr?.error?.(err?.message || "추천 생성 실패");
       } finally {
-        btn.disabled = false;
-        btn.textContent = "✨ AI 5개 추천";
+        finishCancellableJob(jobKey, job);
+        if (!job.cancelled) btn.textContent = "✨ AI 5개 추천";
       }
     };
 
