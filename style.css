@@ -1141,19 +1141,20 @@ dialog:has(.fsb_fullscreen) {
 /* 사진 크게 보기 라이트박스 */
 .fsb_lightbox {
   position: fixed;
-  inset: 0;
-  z-index: 2147483000;
-  background: rgba(10, 8, 16, 0.86);
-  backdrop-filter: blur(6px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 2147483647;
+  background: rgba(10, 8, 16, 0.72);
+  backdrop-filter: blur(4px);
 }
 .fsb_lightbox_inner {
-  position: relative;
+  position: fixed;
+  top: 50%;
+  left: 50%;
   max-width: 92vw;
-  max-height: 88vh;
+  max-height: 88dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1175,7 +1176,7 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_lightbox_img {
   width: min(74vw, 460px);
-  max-height: 76vh;
+  max-height: 74dvh;
   height: auto;
   border-radius: 14px;
   object-fit: contain;
@@ -1183,24 +1184,7 @@ dialog:has(.fsb_fullscreen) {
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
   background: rgba(0, 0, 0, 0.35);
   pointer-events: none;
-}
-.fsb_lightbox_x_top {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.88);
-  background: rgba(24, 18, 30, 0.92);
-  color: #fff;
-  font-size: 1em;
-  line-height: 1;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  transform-origin: center center;
 }
 .fsb_lightbox_nav {
   width: 38px;

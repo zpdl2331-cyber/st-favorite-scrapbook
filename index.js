@@ -1907,6 +1907,25 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
 
 /* ==================== 사진 크게 보기 라이트박스 ==================== */
 
+const LIGHTBOX_POS_KEY = "fsb_lightbox_pos_v1";
+
+function loadLightboxPos() {
+  try {
+    const raw = localStorage.getItem(LIGHTBOX_POS_KEY);
+    if (!raw) return { x: 0, y: 0 };
+    const p = JSON.parse(raw);
+    return { x: Number(p?.x) || 0, y: Number(p?.y) || 0 };
+  } catch {
+    return { x: 0, y: 0 };
+  }
+}
+
+function saveLightboxPos(x, y) {
+  try {
+    localStorage.setItem(LIGHTBOX_POS_KEY, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
+  } catch {}
+}
+
 async function openPhotoLightbox(charKey, hostEl = null) {
   document.querySelectorAll(".fsb_lightbox").forEach((el) => el.remove());
   const store = loadStore();
@@ -1933,8 +1952,12 @@ async function openPhotoLightbox(charKey, hostEl = null) {
   let curIdx = entry.selectedPhotoId ? items.findIndex((it) => it.id === entry.selectedPhotoId) : 0;
   if (curIdx < 0) curIdx = 0;
 
-  let dragX = 0;
-  let dragY = 0;
+  // 마지막 위치 불러오되, 화면 밖으로 벗어나지 않게 안전 범위 보정
+  const savedPos = loadLightboxPos();
+  const maxX = Math.max(40, Math.floor(window.innerWidth * 0.35));
+  const maxY = Math.max(40, Math.floor(window.innerHeight * 0.32));
+  let dragX = Math.max(-maxX, Math.min(maxX, savedPos.x));
+  let dragY = Math.max(-maxY, Math.min(maxY, savedPos.y));
 
   playSfx("open");
   const overlay = document.createElement("div");
@@ -1946,6 +1969,7 @@ async function openPhotoLightbox(charKey, hostEl = null) {
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("pointermove", onPointerMove);
     document.removeEventListener("pointerup", onPointerUp);
+    document.removeEventListener("pointercancel", onPointerUp);
     overlay.remove();
   };
 
@@ -1954,44 +1978,52 @@ async function openPhotoLightbox(charKey, hostEl = null) {
   let startY = 0;
   let baseX = 0;
   let baseY = 0;
+  let pinchStartDist = 0;
+  let pinchScale = 1;
 
   const applyTransform = () => {
     const inner = overlay.querySelector(".fsb_lightbox_inner");
-    if (inner) inner.style.transform = `translate3d(${dragX}px, ${dragY}px, 0)`;
+    if (inner) inner.style.transform = `translate3d(calc(-50% + ${dragX}px), calc(-50% + ${dragY}px), 0)`;
+  };
+
+  const applyPinchScale = (scale, smooth = false) => {
+    const imgEl = overlay.querySelector(".fsb_lightbox_img");
+    if (!imgEl) return;
+    imgEl.style.transition = smooth ? "transform 0.22s ease" : "none";
+    imgEl.style.transform = `scale(${scale})`;
   };
 
   const onPointerMove = (e) => {
     if (!dragging) return;
-    dragX = baseX + (e.clientX - startX);
-    dragY = baseY + (e.clientY - startY);
+    dragX = Math.max(-maxX, Math.min(maxX, baseX + (e.clientX - startX)));
+    dragY = Math.max(-maxY, Math.min(maxY, baseY + (e.clientY - startY)));
     applyTransform();
   };
 
   const onPointerUp = () => {
     if (!dragging) return;
     dragging = false;
+    saveLightboxPos(dragX, dragY);
     const inner = overlay.querySelector(".fsb_lightbox_inner");
     if (inner) inner.classList.remove("dragging");
   };
 
   document.addEventListener("pointermove", onPointerMove);
   document.addEventListener("pointerup", onPointerUp);
+  document.addEventListener("pointercancel", onPointerUp);
 
   const render = () => {
     const it = items[curIdx];
     const multi = items.length > 1;
     overlay.innerHTML = `
-      <div class="fsb_lightbox_inner" style="transform:translate3d(${dragX}px, ${dragY}px, 0);">
+      <div class="fsb_lightbox_inner" style="transform:translate3d(calc(-50% + ${dragX}px), calc(-50% + ${dragY}px), 0);">
         <div class="fsb_lightbox_img_wrap">
           ${multi ? `<button type="button" class="fsb_lightbox_nav" id="fsb_lb_prev" title="이전 사진">◀</button>` : ""}
-          <div style="position:relative;display:inline-flex;">
-            <img class="fsb_lightbox_img" src="${escapeHtml(it.url)}" alt="" draggable="false" />
-            <button type="button" class="fsb_lightbox_x_top" id="fsb_lb_close_top" title="닫기">❌</button>
-          </div>
+          <img class="fsb_lightbox_img" src="${escapeHtml(it.url)}" alt="" draggable="false" />
           ${multi ? `<button type="button" class="fsb_lightbox_nav" id="fsb_lb_next" title="다음 사진">▶</button>` : ""}
         </div>
         <div class="fsb_lightbox_footer">
-          <span>${escapeHtml(getDisplayName(entry))} · ${escapeHtml(it.label)} (${curIdx + 1}/${items.length}) · 드래그 이동</span>
+          <span>${escapeHtml(getDisplayName(entry))} · ${escapeHtml(it.label)} (${curIdx + 1}/${items.length})</span>
           <button type="button" class="fsb_lightbox_close" id="fsb_lb_close">❌ 닫기</button>
         </div>
       </div>
@@ -2004,8 +2036,49 @@ async function openPhotoLightbox(charKey, hostEl = null) {
     }
     const inner = overlay.querySelector(".fsb_lightbox_inner");
     inner.onclick = (e) => e.stopPropagation();
+
+    // 두 손가락 핀치 줌 (손가락 떼면 부드럽게 원상복구되어 닫기 버튼 가리지 않음)
+    inner.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 2) {
+          dragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy) || 1;
+          pinchScale = 1;
+        }
+      },
+      { passive: true }
+    );
+    inner.addEventListener(
+      "touchmove",
+      (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          pinchScale = Math.max(1, Math.min(3.2, dist / pinchStartDist));
+          applyPinchScale(pinchScale, false);
+        }
+      },
+      { passive: false }
+    );
+    inner.addEventListener(
+      "touchend",
+      (e) => {
+        if (e.touches.length < 2 && pinchScale > 1) {
+          pinchScale = 1;
+          pinchStartDist = 0;
+          applyPinchScale(1, true);
+        }
+      },
+      { passive: true }
+    );
+
     inner.onpointerdown = (e) => {
-      if (e.target.closest("button")) return;
+      if (e.target.closest("button") || pinchScale > 1.02) return;
       e.preventDefault();
       dragging = true;
       startX = e.clientX;
@@ -2015,7 +2088,6 @@ async function openPhotoLightbox(charKey, hostEl = null) {
       inner.classList.add("dragging");
     };
     overlay.querySelector("#fsb_lb_close").onclick = close;
-    overlay.querySelector("#fsb_lb_close_top").onclick = close;
     const prevBtn = overlay.querySelector("#fsb_lb_prev");
     const nextBtn = overlay.querySelector("#fsb_lb_next");
     if (prevBtn) {
@@ -2056,7 +2128,8 @@ async function openPhotoLightbox(charKey, hostEl = null) {
   overlay.onmousedown = (e) => e.stopPropagation();
   overlay.onpointerdown = (e) => e.stopPropagation();
   document.addEventListener("keydown", onKey);
-  const mountTarget = (hostEl && hostEl.closest("dialog, .popup")) || document.body;
+  const dialogHost = hostEl && hostEl.closest("dialog, .popup");
+  const mountTarget = dialogHost || document.documentElement;
   mountTarget.appendChild(overlay);
   render();
 }
