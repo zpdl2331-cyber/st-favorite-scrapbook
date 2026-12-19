@@ -1969,6 +1969,7 @@ function stripInfoBlocks(text) {
   out = out.replace(/(?:^|\n)[┌╔╭][─═\s\S]*?[┘╝╯](?=\n|$)/g, "");
   out = out.replace(/(?:^|\n)\s*[❖◈◆■▶]\s*(?:I\s*N\s*N\s*E\s*R|S\s*C\s*E\s*N\s*E|S\s*T\s*A\s*T\s*U\s*S|I\s*N\s*F\s*O|내면|속마음|상태|정보)[\s\S]*$/i, "");
   out = out.replace(/(?:^|\n)\[(?:Status|Info|Stats|System|Inner|Scene|상태창|정보)[^\]]*\][\s\S]*$/i, "");
+  out = out.replace(/(?:^|\n)\s*(?:📅\s*)?Date\s*:\s*[^\n]*(?:\n\s*(?:Time|Season|Weather|Temperature|Location|Action|[^\n]*Outfit|Inner\s*Thought|Mood|Affection)\s*:[^\n]*){2,}[\s\S]*$/i, "");
   return out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -1984,7 +1985,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   const cleanOriginal = stripInfoBlocks(fullOriginal) || fullOriginal;
   const liveSel = (window.getSelection?.()?.toString() || "").trim();
   const cachedSel =
-    lastChatSelection.mesid === mesid && Date.now() - lastChatSelection.ts < 15000
+    lastChatSelection.mesid === mesid && Date.now() - lastChatSelection.ts < 60000
       ? lastChatSelection.text
       : "";
   const selectedText = explicitSelectedText || (liveSel.length >= 2 ? liveSel : cachedSel);
@@ -2007,19 +2008,9 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   let initialOriginal = cleanOriginal;
   let initialTranslated = cleanTranslated;
   if (selectedText) {
-    const normSel = selectedText.replace(/\s+/g, " ").trim();
-    const normFull = fullOriginal.replace(/\s+/g, " ").trim();
-    const isFromOriginal = normFull.includes(normSel);
-    if (isFromOriginal || !cleanTranslated) {
-      initialOriginal = selectedText;
-      const matchIdx = origParas.findIndex((p) => p.replace(/\s+/g, " ").includes(normSel));
-      initialTranslated = matchIdx >= 0 && transParas[matchIdx] ? transParas[matchIdx] : "";
-    } else {
-      // 화면에 번역된 한글 문장을 드래그한 경우
-      initialTranslated = selectedText;
-      const matchIdx = transParas.findIndex((p) => p.replace(/\s+/g, " ").includes(normSel));
-      initialOriginal = matchIdx >= 0 && origParas[matchIdx] ? origParas[matchIdx] : "";
-    }
+    // 드래그로 직접 고른 문장일 때는 엉뚱한 문단/상태창이 섞이지 않게 선택 텍스트만 사용
+    initialOriginal = selectedText;
+    initialTranslated = "";
   }
 
   const store = loadStore();
@@ -3185,7 +3176,7 @@ async function openScrapbookModal(initialTab = "cards") {
                   const isExp = expandedCards.has(sc.id);
                   const primaryText = String(sc.translatedText || sc.originalText || "").trim();
                   const secondaryText = sc.translatedText && sc.originalText ? String(sc.originalText).trim() : "";
-                  const isLong = primaryText.length > 90 || primaryText.includes("\n") || Boolean(secondaryText);
+                  const isLong = primaryText.length > 42 || primaryText.includes("\n") || Boolean(secondaryText);
                   return `
                   <div class="fsb_scrap_row ${isExp ? "expanded" : ""}" data-id="${escapeHtml(sc.id)}">
                     <div class="fsb_scrap_row_head">
@@ -3233,14 +3224,18 @@ async function openScrapbookModal(initialTab = "cards") {
       const sc = scraps.find((x) => x.id === scId);
       if (!sc) return;
 
+      const toggleExpand = () => {
+        playSfx("flip");
+        if (expandedCards.has(scId)) expandedCards.delete(scId);
+        else expandedCards.add(scId);
+        renderModal();
+      };
       const expBtn = cardEl.querySelector(".fsb_act_expand");
-      if (expBtn) {
-        expBtn.onclick = () => {
-          playSfx("flip");
-          if (expandedCards.has(scId)) expandedCards.delete(scId);
-          else expandedCards.add(scId);
-          renderModal();
-        };
+      if (expBtn) expBtn.onclick = toggleExpand;
+      const bodyEl = cardEl.querySelector(".fsb_scrap_row_body");
+      if (bodyEl) {
+        bodyEl.style.cursor = "pointer";
+        bodyEl.onclick = toggleExpand;
       }
 
       cardEl.querySelector(".fsb_act_copy").onclick = async () => {
