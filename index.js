@@ -48,17 +48,17 @@ function getNoiseBuffer(ctx) {
   if (cachedNoiseBuffer && cachedNoiseBuffer.sampleRate === ctx.sampleRate) {
     return cachedNoiseBuffer;
   }
-  const len = Math.floor(ctx.sampleRate * 1.0);
+  const len = Math.floor(ctx.sampleRate * 1.2);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = buf.getChannelData(0);
   let prev = 0;
   for (let i = 0; i < len; i++) {
     const white = Math.random() * 2 - 1;
-    // 고음역 종이/연필 마찰 질감(미세한 입자감) 살리기
-    const high = white - prev * 0.65;
+    // 선명한 종이/연필 마찰 질감 (풀 스케일 + 미세 결)
+    const high = (white - prev * 0.55) * 0.75;
     prev = white;
-    const grain = 0.72 + 0.28 * Math.sin(i * 0.045);
-    data[i] = high * 0.55 * grain;
+    const grain = 0.65 + 0.35 * Math.sin(i * 0.09) * Math.cos(i * 0.023);
+    data[i] = Math.max(-1, Math.min(1, high * grain * 1.35));
   }
   cachedNoiseBuffer = buf;
   return buf;
@@ -76,7 +76,11 @@ function playSfx(type = "blip") {
     const now = audioCtx.currentTime;
     const noiseBuf = getNoiseBuffer(audioCtx);
 
-    const playFriction = (startOffset, dur, filterType, freqStart, freqEnd, q, peakVol, attackRatio = 0.25) => {
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(1.65, now);
+    master.connect(audioCtx.destination);
+
+    const playFriction = (startOffset, dur, filterType, freqStart, freqEnd, q, peakVol, attackRatio = 0.2) => {
       const src = audioCtx.createBufferSource();
       src.buffer = noiseBuf;
       const filter = audioCtx.createBiquadFilter();
@@ -87,37 +91,42 @@ function playSfx(type = "blip") {
         filter.frequency.exponentialRampToValueAtTime(freqEnd, now + startOffset + dur);
       }
       const gain = audioCtx.createGain();
-      const atk = Math.max(0.005, dur * attackRatio);
-      gain.gain.setValueAtTime(0.0005, now + startOffset);
+      const atk = Math.max(0.004, dur * attackRatio);
+      gain.gain.setValueAtTime(0.001, now + startOffset);
       gain.gain.linearRampToValueAtTime(peakVol, now + startOffset + atk);
-      gain.gain.exponentialRampToValueAtTime(0.0005, now + startOffset + dur);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
-      src.start(now + startOffset, Math.random() * 0.4, dur + 0.03);
+      gain.connect(master);
+      src.start(now + startOffset, Math.random() * 0.5, dur + 0.04);
     };
 
     if (type === "blip") {
-      // 사각— 가벼운 연필/펜 선 긋기
-      playFriction(0, 0.075, "bandpass", 2800, 4200, 1.8, 0.14, 0.22);
+      // 사각— 연필/만년필로 짧게 긋는 소리
+      playFriction(0, 0.09, "bandpass", 3200, 5200, 1.3, 0.48, 0.22);
+      playFriction(0.01, 0.075, "highpass", 4200, 5800, 0.7, 0.24, 0.25);
     } else if (type === "type") {
-      // 조용하고 쫀득한 ASMR 키보드 타건음 (스위치 마찰 + 하우징 공명)
-      const jitter = 0.92 + Math.random() * 0.18;
-      playFriction(0, 0.024, "bandpass", 3200 * jitter, 1900 * jitter, 2.2, 0.12, 0.12);
-      playFriction(0.003, 0.032, "lowpass", 480 * jitter, 220 * jitter, 0.7, 0.16, 0.15);
+      // 또렷하고 쫀득한 ASMR 기계식 키보드 타건음
+      const jitter = 0.9 + Math.random() * 0.22;
+      playFriction(0, 0.016, "highpass", 2600 * jitter, 3800 * jitter, 0.9, 0.55, 0.08);
+      playFriction(0.002, 0.03, "bandpass", 950 * jitter, 620 * jitter, 1.2, 0.5, 0.12);
     } else if (type === "open") {
-      // 스르르륵— 두툼한 노트 펼치는 소리
-      playFriction(0, 0.26, "bandpass", 1500, 3800, 1.1, 0.18, 0.28);
-      playFriction(0.11, 0.16, "highpass", 2600, 1800, 0.8, 0.1, 0.3);
+      // 두꺼운 사전 스르르르륵 넘기는 소리 (연속 페이지 훑기)
+      for (let i = 0; i < 7; i++) {
+        const t = i * 0.038;
+        const f = 1900 + i * 320;
+        playFriction(t, 0.065, "bandpass", f, f * 1.35, 1.1, 0.36 + i * 0.03, 0.25);
+      }
+      playFriction(0.24, 0.16, "highpass", 2400, 1500, 0.8, 0.32, 0.2);
     } else if (type === "flip" || type === "next") {
       // 팔락—! 종이 한 장 넘기는 소리
-      playFriction(0, 0.095, "highpass", 2500, 4600, 0.9, 0.14, 0.25);
-      playFriction(0.065, 0.15, "bandpass", 3400, 1600, 1.3, 0.15, 0.22);
+      playFriction(0, 0.12, "highpass", 2200, 4800, 0.8, 0.45, 0.22);
+      playFriction(0.075, 0.17, "bandpass", 3600, 1800, 1.0, 0.48, 0.18);
     } else if (type === "save" || type === "fanfare") {
-      // 사각사각 두 번 적고 종이 스륵 정리하는 소리
-      playFriction(0, 0.1, "bandpass", 3000, 4400, 2.1, 0.14, 0.22);
-      playFriction(0.11, 0.11, "bandpass", 3300, 4700, 2.1, 0.15, 0.22);
-      playFriction(0.23, 0.18, "bandpass", 1800, 3100, 1.0, 0.13, 0.3);
+      // 사각사각 두 번 적고 종이 팔락 덮기
+      playFriction(0, 0.12, "bandpass", 3200, 5000, 1.5, 0.52, 0.22);
+      playFriction(0.13, 0.13, "bandpass", 3500, 5400, 1.5, 0.55, 0.22);
+      playFriction(0.27, 0.16, "highpass", 2400, 4200, 0.8, 0.4, 0.2);
     }
   } catch {}
 }
