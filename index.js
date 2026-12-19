@@ -1277,33 +1277,27 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
         : "이 턴은 평범한 전개라서 따로 추천할 명서술이 없어요!"
       : "이 턴에는 추출된 대사가 없어요.";
 
-  const panelHint =
-    waitTab === "dialogue" ? "방금 턴 대사 전체 · 골라 담기" : "AI가 고른 여운 있는 서술";
-
   const panel = old || document.createElement("div");
   panel.id = "fsb_wait_panel";
   panel.innerHTML = `
     <div class="fsb_wait_head">
       <div class="fsb_wait_tabs">
-        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 방금 턴 대사 (${waitData.dialogues.length})</button>
-        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✨ AI 명서술 추천 (${narBadgeCount})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 대사 (${waitData.dialogues.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✨ 명서술 추천 (${narBadgeCount})</button>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <span class="fsb_hint">${panelHint}</span>
-        <button type="button" class="fsb-w-icon-btn" id="fsb_wait_close" title="접기">✕</button>
-      </div>
+      <button type="button" class="fsb-w-icon-btn" id="fsb_wait_close" title="접기">✕</button>
     </div>
     <div class="fsb_wait_cards">
       ${
         items.length === 0
-          ? `<div class="fsb_hint" style="padding:8px;">${emptyMsg}</div>`
+          ? `<div class="fsb_hint" style="padding:6px 4px;font-size:0.86em;">${emptyMsg}</div>`
           : items
               .map((it) => {
                 const isSaved = waitSavedKeys.has(it.key);
                 return `
                   <div class="fsb_wait_card ${it.aiPick ? "ai-pick" : ""}" data-key="${escapeHtml(it.key)}">
-                    <div class="fsb_wait_card_text">
-                      ${it.aiPick ? `<span class="fsb_wait_badge">⭐ 추천</span> ` : ""}${escapeHtml(it.display)}
+                    <div class="fsb_wait_card_text" data-key="${escapeHtml(it.key)}" title="눌러서 전체 내용 보기">
+                      ${it.aiPick ? `<span class="fsb_wait_badge">⭐</span> ` : ""}${escapeHtml(it.display)}
                     </div>
                     <button type="button" class="menu_button fsb_mini_btn fsb_wait_save_btn ${isSaved ? "saved" : ""}" data-key="${escapeHtml(it.key)}" ${isSaved ? "disabled" : ""}>
                       ${isSaved ? "✅ 저장됨" : "💌 담기"}
@@ -1336,28 +1330,58 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
     panel.remove();
   };
 
+  const saveWaitItem = (k) => {
+    const found = items.find((x) => x.key === k);
+    if (!found || waitSavedKeys.has(k)) return;
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    en.scraps.unshift({
+      id: `sc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      mesid: waitData.mesid,
+      originalText: found.originalText || found.display,
+      translatedText: found.translatedText || "",
+      tags: [waitTab === "dialogue" ? "#명대사" : "#명서술"],
+      memo: "",
+      createdAt: Date.now(),
+    });
+    saveStore(st);
+    waitSavedKeys.add(k);
+    playSfx("save");
+    toastr?.success?.(`${displayName}의 ${waitTab === "dialogue" ? "명대사" : "명서술"}를 보관함에 담았어요!`);
+    renderMemoryWidget();
+    injectMessageButtons();
+  };
+
+  panel.querySelectorAll(".fsb_wait_card_text").forEach((el) => {
+    el.onclick = async (e) => {
+      e.stopPropagation();
+      const k = el.getAttribute("data-key");
+      const found = items.find((x) => x.key === k);
+      if (!found) return;
+      playSfx("blip");
+      const isSaved = waitSavedKeys.has(k);
+      const primary = String(found.translatedText || found.originalText || found.display || "").trim();
+      const secondary = found.translatedText && found.originalText ? String(found.originalText).trim() : "";
+      const box = document.createElement("div");
+      box.className = "fsb_pov_popup";
+      box.innerHTML = `
+        <div style="font-weight:700;font-size:0.95em;">${waitTab === "dialogue" ? "💬 대사 전체 보기" : "✨ 명서술 전체 보기"}</div>
+        <div class="fsb_pov_popup_body">${escapeHtml(primary)}${secondary ? `<hr style="opacity:0.2;margin:10px 0;" /><div style="opacity:0.75;font-size:0.9em;">${escapeHtml(secondary)}</div>` : ""}</div>
+      `;
+      const ok = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
+        okButton: isSaved ? "✅ 이미 저장됨" : "💌 담기",
+        cancelButton: "닫기",
+        allowOutsideClick: true,
+      });
+      if (ok && !isSaved) {
+        saveWaitItem(k);
+      }
+    };
+  });
+
   panel.querySelectorAll(".fsb_wait_save_btn").forEach((btn) => {
     btn.onclick = () => {
-      const k = btn.getAttribute("data-key");
-      const found = items.find((x) => x.key === k);
-      if (!found || waitSavedKeys.has(k)) return;
-      const st = loadStore();
-      const en = getCharEntry(st, charKey);
-      en.scraps.unshift({
-        id: `sc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        mesid: waitData.mesid,
-        originalText: found.originalText || found.display,
-        translatedText: found.translatedText || "",
-        tags: [waitTab === "dialogue" ? "#명대사" : "#명서술"],
-        memo: "",
-        createdAt: Date.now(),
-      });
-      saveStore(st);
-      waitSavedKeys.add(k);
-      playSfx("save");
-      toastr?.success?.(`${displayName}의 ${waitTab === "dialogue" ? "명대사" : "명서술"}를 보관함에 담았어요!`);
-      renderMemoryWidget();
-      injectMessageButtons();
+      saveWaitItem(btn.getAttribute("data-key"));
     };
   });
 }

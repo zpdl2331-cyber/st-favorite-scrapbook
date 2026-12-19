@@ -982,7 +982,7 @@ dialog:has(.fsb_fullscreen) {
 #fsb_wait_panel {
   flex-shrink: 0;
   margin: 4px 0 0 0;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: 10px;
   background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.94));
   border: 1px solid var(--SmartThemeBorderColor, rgba(255, 160, 200, 0.35));
@@ -991,26 +991,31 @@ dialog:has(.fsb_fullscreen) {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 .fsb_wait_head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 .fsb_wait_tabs {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 #fsb_wait_panel .menu_button {
   white-space: nowrap !important;
   width: auto !important;
   min-width: fit-content !important;
   flex-shrink: 0 !important;
+}
+.fsb_wait_tabs .menu_button {
+  padding: 3px 8px !important;
+  font-size: 0.78em !important;
 }
 .fsb_wait_tabs .menu_button.active {
   background: rgba(255, 130, 180, 0.22) !important;
@@ -1019,25 +1024,25 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_wait_cards {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
   user-select: none;
   -webkit-user-select: none;
 }
 .fsb_wait_card {
-  flex: 0 0 230px;
-  max-width: 260px;
+  flex: 0 0 176px;
+  max-width: 210px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 7px;
-  padding: 8px 10px;
+  gap: 5px;
+  padding: 6px 8px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
-  font-size: 0.85em;
-  line-height: 1.45;
+  font-size: 0.79em;
+  line-height: 1.35;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1047,10 +1052,16 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_wait_card_text {
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
+  cursor: pointer;
+}
+.fsb_wait_save_btn {
+  align-self: flex-end;
+  padding: 2px 7px !important;
+  font-size: 0.85em !important;
 }
 .fsb_wait_badge {
   display: inline-block;
