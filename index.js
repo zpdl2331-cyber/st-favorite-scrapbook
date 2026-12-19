@@ -1922,6 +1922,9 @@ async function openScrapbookModal(initialTab = "cards") {
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_toggle_sfx" title="게임 효과음 켜기/끄기">
             ${s.sfxEnabled ? "🔊 효과음 ON" : "🔇 효과음 OFF"}
           </button>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_reset_char" title="이 캐릭터 기록/설정 초기화">
+            🗑️ 초기화
+          </button>
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_toggle_fs">
             ${isFullscreen ? "✕ 축소" : "⛶ 크게 보기"}
           </button>
@@ -1953,6 +1956,30 @@ async function openScrapbookModal(initialTab = "cards") {
       s.sfxEnabled = !s.sfxEnabled;
       saveSettingsDebounced();
       if (s.sfxEnabled) playSfx("blip");
+      renderModal();
+    };
+
+    modal.querySelector("#fsb_reset_char").onclick = async () => {
+      playSfx("blip");
+      const ok = await callGenericPopup(
+        `<b>${escapeHtml(displayName)}</b>의 저장된 포토카드·기념품·일기·도트·분위기 설정을 모두 지우고 처음부터 다시 시작할까요?`,
+        POPUP_TYPE.CONFIRM,
+        "",
+        { okButton: "🗑️ 초기화", cancelButton: "취소" }
+      );
+      if (!ok) return;
+      const st = loadStore();
+      delete st.chars[selectedKey];
+      getCharEntry(st, selectedKey);
+      saveStore(st);
+      widgetHiddenSession = false;
+      applyInputPlaceholder();
+      renderMemoryWidget();
+      injectMessageButtons();
+      activeTab = "intro";
+      introStep = 0;
+      playSfx("next");
+      toastr?.success?.("초기화 완료! 처음부터 루트를 시작할 수 있어요.");
       renderModal();
     };
 
@@ -3206,6 +3233,22 @@ function initSettingsPanel() {
   }
   if (openBtn) openBtn.onclick = () => openScrapbookModal("cards");
   if (updBtn) updBtn.onclick = () => selfUpdateExtension(updStatus);
+  const resetAllBtn = document.getElementById("fsb_reset_all_btn");
+  if (resetAllBtn) {
+    resetAllBtn.onclick = async () => {
+      const ok = await callGenericPopup(
+        "모든 캐릭터의 픽셀 추억 보관함 데이터(포토카드·기념품·일기·설정)를 전부 초기화할까요?",
+        POPUP_TYPE.CONFIRM,
+        "",
+        { okButton: "🗑️ 전체 초기화", cancelButton: "취소" }
+      );
+      if (!ok) return;
+      localStorage.removeItem(STORAGE_KEY);
+      widgetHiddenSession = false;
+      refreshChatUI();
+      toastr?.success?.("전체 데이터를 초기화했어요!");
+    };
+  }
 }
 
 function refreshChatUI() {
