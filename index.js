@@ -815,6 +815,35 @@ function applyInputPlaceholder(advance = false) {
   textarea.setAttribute("placeholder", lines[idx % lines.length]);
 }
 
+const BOOKMARK_STATE_KEY = "fsb_bookmark_state_v1";
+let widgetCollapsed = (() => {
+  try {
+    const raw = localStorage.getItem(BOOKMARK_STATE_KEY);
+    if (!raw) return true;
+    const p = JSON.parse(raw);
+    return p?.collapsed !== false;
+  } catch {
+    return true;
+  }
+})();
+let bookmarkTopPct = (() => {
+  try {
+    const raw = localStorage.getItem(BOOKMARK_STATE_KEY);
+    if (!raw) return 22;
+    const p = JSON.parse(raw);
+    const v = Number(p?.topPct);
+    return Number.isFinite(v) ? Math.max(10, Math.min(80, v)) : 22;
+  } catch {
+    return 22;
+  }
+})();
+
+function saveBookmarkState() {
+  try {
+    localStorage.setItem(BOOKMARK_STATE_KEY, JSON.stringify({ collapsed: widgetCollapsed, topPct: Math.round(bookmarkTopPct) }));
+  } catch {}
+}
+
 let inlineTalkOpen = false;
 let waitPanelOpen = false;
 let waitTab = "dialogue";
@@ -824,17 +853,14 @@ const waitSavedKeys = new Set();
 const waitHighlightCache = new Map();
 
 function renderMemoryWidget() {
-  const existing = document.getElementById("fsb_memory_widget");
+  const existingDock = document.getElementById("fsb_bookmark_dock");
   const s = getSettings();
   const charKey = getCurrentCharKey();
 
   if (!s.showMemoryWidget || widgetHiddenSession || !charKey) {
-    existing?.remove();
+    existingDock?.remove();
     return;
   }
-
-  const chatEl = document.getElementById("chat");
-  if (!chatEl || !chatEl.parentElement) return;
 
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
@@ -845,6 +871,86 @@ function renderMemoryWidget() {
   const visualUrl = getCharacterVisualUrl(entry, charKey);
   const badgeMode = entry.badgeMode || "both";
 
+  const dock = existingDock || document.createElement("div");
+  dock.id = "fsb_bookmark_dock";
+  dock.className = `fsb-mood-${entry.currentMood || "normal"} ${widgetCollapsed ? "is-collapsed" : "is-open"}`;
+  dock.style.top = widgetCollapsed ? `${bookmarkTopPct}dvh` : "";
+
+  if (!existingDock) {
+    document.documentElement.appendChild(dock);
+  }
+
+  let widget = dock.querySelector("#fsb_memory_widget");
+  if (!widget) {
+    widget = document.createElement("div");
+    widget.id = "fsb_memory_widget";
+    dock.appendChild(widget);
+  }
+  widget.className = `fsb-mood-${entry.currentMood || "normal"}`;
+
+  if (widgetCollapsed) {
+    widget.title = "오른쪽으로 끌거나 탭해서 정실노트 열기 (위아래 드래그로 위치 이동)";
+    widget.innerHTML = `
+      <div class="fsb-bookmark-tab" id="fsb_bookmark_handle">
+        <span class="fsb-bm-emoji">${moodEmoji}</span>
+        <span class="fsb-bm-arrow">›</span>
+      </div>
+    `;
+    document.getElementById("fsb_inline_talk_panel")?.remove();
+    document.getElementById("fsb_wait_panel")?.remove();
+
+    const handle = widget.querySelector("#fsb_bookmark_handle");
+    let startX = 0;
+    let startY = 0;
+    let startTop = bookmarkTopPct;
+    let moved = false;
+    let dragging = false;
+
+    handle.onpointerdown = (e) => {
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      startTop = bookmarkTopPct;
+      handle.setPointerCapture?.(e.pointerId);
+    };
+    handle.onpointermove = (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+      if (dx > 28) {
+        dragging = false;
+        widgetCollapsed = false;
+        saveBookmarkState();
+        playSfx("flip");
+        renderMemoryWidget();
+        return;
+      }
+      if (Math.abs(dy) > 8) {
+        const deltaPct = (dy / Math.max(300, window.innerHeight)) * 100;
+        bookmarkTopPct = Math.max(10, Math.min(80, startTop + deltaPct));
+        dock.style.top = `${bookmarkTopPct}dvh`;
+      }
+    };
+    handle.onpointerup = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (!moved) {
+        widgetCollapsed = false;
+        saveBookmarkState();
+        playSfx("flip");
+        renderMemoryWidget();
+      } else {
+        saveBookmarkState();
+      }
+    };
+    handle.onpointercancel = () => {
+      dragging = false;
+    };
+    return;
+  }
+
   let leftBadgeHtml = `<div class="fsb-w-mood-badge" title="현재 분위기">${moodEmoji}</div>`;
   if ((badgeMode === "photo" || badgeMode === "both") && visualUrl) {
     leftBadgeHtml = `
@@ -854,10 +960,6 @@ function renderMemoryWidget() {
       </div>
     `;
   }
-
-  const widget = existing || document.createElement("div");
-  widget.id = "fsb_memory_widget";
-  widget.className = `fsb-mood-${entry.currentMood || "normal"}`;
 
   let quoteHtml = "마음에 남는 대사 옆 💌 버튼으로 순간을 간직해보세요";
   if (isGeneratingNow && waitReactionText) {
@@ -870,30 +972,53 @@ function renderMemoryWidget() {
     const idx = ((currentQuoteIndex % scraps.length) + scraps.length) % scraps.length;
     const picked = scraps[idx];
     const preview = (picked.translatedText || picked.originalText || "").replace(/\s+/g, " ").trim();
-    const short = preview.length > 62 ? preview.slice(0, 62) + "…" : preview;
+    const short = preview.length > 72 ? preview.slice(0, 72) + "…" : preview;
     quoteHtml = `“${escapeHtml(short)}”`;
   }
 
-  widget.title = "클릭하면 정실노트가 열립니다";
+  widget.title = "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접혀요)";
   widget.innerHTML = `
-    <div class="fsb-w-left">
-      ${leftBadgeHtml}
-      <div class="fsb-w-info">
+    <div class="fsb-w-top-row">
+      <div class="fsb-w-left">
+        ${leftBadgeHtml}
         <div class="fsb-w-stats">${escapeHtml(displayName)} · ${entry.totalTurnsSeen}턴 · 💌 ${scraps.length}</div>
-        <div class="fsb-w-quote">${quoteHtml}</div>
+      </div>
+      <div class="fsb-w-actions">
+        <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 대사·명서술 골라 담기">✨</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="바로 미니토크 펼치기">✍️</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-collapse" title="왼쪽 책갈피로 접기">◀</button>
       </div>
     </div>
-    <div class="fsb-w-actions">
-      <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 명대사·명서술 골라 담기">✨</button>
-      <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="위젯 아래에 바로 미니토크 펼치기">✍️</button>
-      <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
-      <button type="button" class="fsb-w-icon-btn fsb-w-hide" title="이번 세션에서 숨기기">✕</button>
-    </div>
+    <div class="fsb-w-quote">${quoteHtml}</div>
   `;
 
-  if (!existing) chatEl.parentElement.insertBefore(widget, chatEl);
   renderInlineTalkPanel(widget, charKey, displayName);
   renderWaitHighlightPanel(widget, charKey, displayName);
+
+  // 왼쪽으로 스와이프하면 책갈피로 쏙 접힘
+  let swipeStartX = 0;
+  let swipeStartY = 0;
+  widget.onpointerdown = (e) => {
+    if (e.target.closest("button, input")) return;
+    swipeStartX = e.clientX;
+    swipeStartY = e.clientY;
+  };
+  widget.onpointerup = (e) => {
+    if (!swipeStartX) return;
+    const dx = e.clientX - swipeStartX;
+    const dy = e.clientY - swipeStartY;
+    swipeStartX = 0;
+    swipeStartY = 0;
+    if (dx < -45 && Math.abs(dy) < 40) {
+      widgetCollapsed = true;
+      inlineTalkOpen = false;
+      waitPanelOpen = false;
+      saveBookmarkState();
+      playSfx("flip");
+      renderMemoryWidget();
+    }
+  };
 
   widget.onclick = async (e) => {
     if (e.target.closest(".fsb-w-photo-wrap")) {
@@ -943,25 +1068,23 @@ function renderMemoryWidget() {
       }
       return;
     }
-    if (e.target.closest(".fsb-w-hide")) {
+    if (e.target.closest(".fsb-w-collapse")) {
       e.stopPropagation();
-      playSfx("blip");
-      widgetHiddenSession = true;
+      playSfx("flip");
+      widgetCollapsed = true;
       inlineTalkOpen = false;
       waitPanelOpen = false;
-      document.getElementById("fsb_inline_talk_panel")?.remove();
-      document.getElementById("fsb_wait_panel")?.remove();
-      widget.remove();
+      saveBookmarkState();
+      renderMemoryWidget();
       return;
     }
     playSfx("open");
     if (entry.pendingNotice) {
-      const targetTab = entry.pendingNotice.includes("타임캡슐") ? "memories" : "diary";
       const st = loadStore();
       const en = getCharEntry(st, charKey);
       en.pendingNotice = "";
       saveStore(st);
-      openScrapbookModal(targetTab);
+      openScrapbookModal("diary");
     } else {
       openScrapbookModal("cards");
     }
@@ -1292,6 +1415,7 @@ function showGenBadge() {
   waitData = extractLastTurnHighlights();
   if (waitData && (waitData.dialogues.length || waitData.narrationCandidates?.length)) {
     waitPanelOpen = true;
+    widgetCollapsed = false;
   }
   if (genSafetyTimer) clearTimeout(genSafetyTimer);
   genSafetyTimer = setTimeout(() => {

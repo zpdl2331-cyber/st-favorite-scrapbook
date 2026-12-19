@@ -70,24 +70,83 @@
   image-rendering: crisp-edges;
 }
 
-/* 채팅창 상단 추억 위젯 (현재 실리 테마 자동 맞춤) */
+/* 왼쪽 가장자리 초슬림 책갈피 드로어 */
+#fsb_bookmark_dock {
+  position: fixed;
+  z-index: 9000;
+  left: 0;
+  transition: left 0.18s ease, top 0.12s ease;
+}
+#fsb_bookmark_dock.is-collapsed {
+  width: auto;
+}
+#fsb_bookmark_dock.is-open {
+  top: 54px;
+  left: 10px;
+  width: min(calc(100vw - 20px), 520px);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 76dvh;
+}
 #fsb_memory_widget {
-  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.92));
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
+  backdrop-filter: blur(12px);
+  color: var(--SmartThemeBodyColor, inherit);
+  font-size: 0.88em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+#fsb_bookmark_dock.is-collapsed #fsb_memory_widget {
+  padding: 0;
+  border-radius: 0 12px 12px 0;
+  border-left: 5px solid #ff7fb2;
+  box-shadow: 2px 4px 12px rgba(0, 0, 0, 0.25);
+}
+#fsb_bookmark_dock.is-collapsed.fsb-mood-blush #fsb_memory_widget {
+  border-left-color: #ff7fb2;
+}
+#fsb_bookmark_dock.is-collapsed.fsb-mood-sad #fsb_memory_widget {
+  border-left-color: #6ba6f0;
+}
+#fsb_bookmark_dock.is-collapsed.fsb-mood-angry #fsb_memory_widget {
+  border-left-color: #eb6b6b;
+}
+#fsb_bookmark_dock.is-collapsed.fsb-mood-happy #fsb_memory_widget {
+  border-left-color: #f0b84d;
+}
+.fsb-bookmark-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 7px 5px 7px 4px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fsb-bm-emoji {
+  font-size: 1.05em;
+  line-height: 1;
+}
+.fsb-bm-arrow {
+  font-size: 0.82em;
+  opacity: 0.72;
+  line-height: 1;
+}
+.fsb-w-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin: 6px 10px 4px 10px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: var(--SmartThemeBlurTintColor, rgba(255, 255, 255, 0.08));
-  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.28));
-  backdrop-filter: blur(8px);
-  color: var(--SmartThemeBodyColor, inherit);
-  font-size: 0.84em;
-  line-height: 1.35;
-  cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.15s ease;
+  gap: 8px;
 }
 #fsb_memory_widget:hover {
   border-color: rgba(255, 140, 185, 0.65);
@@ -95,50 +154,45 @@
 #fsb_memory_widget .fsb-w-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   min-width: 0;
   flex: 1;
 }
 #fsb_memory_widget .fsb-w-mood-badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.15em;
+  font-size: 1.05em;
   flex-shrink: 0;
   background: rgba(255, 140, 185, 0.14);
   border: 1px solid rgba(255, 140, 185, 0.35);
 }
-#fsb_memory_widget .fsb-w-info {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 #fsb_memory_widget .fsb-w-stats {
   font-weight: 700;
+  font-size: 0.92em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 #fsb_memory_widget .fsb-w-quote {
   font-size: 0.9em;
-  opacity: 0.88;
-  line-height: 1.4;
+  opacity: 0.9;
+  line-height: 1.38;
   white-space: normal;
   word-break: keep-all;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  padding-left: 2px;
 }
 #fsb_memory_widget .fsb-w-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 #fsb_memory_widget .fsb-w-icon-btn {
@@ -146,9 +200,9 @@
   background: rgba(128, 128, 128, 0.12);
   color: inherit;
   cursor: pointer;
-  padding: 4px 7px;
+  padding: 3px 6px;
   border-radius: 6px;
-  font-size: 0.9em;
+  font-size: 0.88em;
   white-space: nowrap;
 }
 #fsb_memory_widget .fsb-w-icon-btn:hover {
@@ -174,14 +228,14 @@
 }
 #fsb_inline_talk_panel {
   flex-shrink: 0;
-  margin: -2px 10px 6px 10px;
+  margin: 4px 0 0 0;
   padding: 8px 10px;
-  border-radius: 0 0 10px 10px;
-  background: var(--SmartThemeBlurTintColor, rgba(255, 255, 255, 0.08));
+  border-radius: 10px;
+  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.92));
   border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.28));
-  border-top: none;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(12px);
   color: var(--SmartThemeBodyColor, inherit);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -915,12 +969,14 @@ dialog:has(.fsb_fullscreen) {
 /* 대기 중 방금 턴 명대사·명서술 건지기 패널 */
 #fsb_wait_panel {
   flex-shrink: 0;
-  margin: 4px 8px 6px;
+  margin: 4px 0 0 0;
   padding: 8px 10px;
   border-radius: 10px;
-  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 30, 0.85));
+  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.94));
   border: 1px solid var(--SmartThemeBorderColor, rgba(255, 160, 200, 0.35));
+  backdrop-filter: blur(12px);
   color: var(--SmartThemeBodyColor, inherit);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1294,22 +1350,6 @@ dialog:has(.fsb_fullscreen) {
   .fsb_search_input {
     max-width: 100%;
     width: 100%;
-  }
-  #fsb_memory_widget {
-    margin: 4px 6px;
-    padding: 7px 10px;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  #fsb_memory_widget .fsb-w-left {
-    flex: 1 1 100%;
-  }
-  #fsb_memory_widget .fsb-w-quote {
-    -webkit-line-clamp: 3;
-    font-size: 0.88em;
-  }
-  #fsb_memory_widget .fsb-w-actions {
-    margin-left: auto;
   }
   .fsb_lightbox_img {
     max-width: 74vw;
