@@ -155,6 +155,7 @@ function getCharEntry(store, charKey) {
       name: ch?.name || charKey.replace(/\.[^.]+$/, ""),
       avatar: ch?.avatar || charKey,
       nickname: "",
+      placeholder: "",
       setupDone: false,
       setupSkipped: false,
       badgeMode: "both", // emoji | photo | both
@@ -175,6 +176,7 @@ function getCharEntry(store, charKey) {
   if (!Array.isArray(entry.diaries)) entry.diaries = [];
   if (!Array.isArray(entry.talkHistory)) entry.talkHistory = [];
   if (!entry.badgeMode) entry.badgeMode = "both";
+  if (entry.placeholder === undefined) entry.placeholder = "";
   if (entry.selectedPhotoId === undefined) entry.selectedPhotoId = "";
   if (!entry.currentMood) entry.currentMood = "normal";
   if (typeof entry.totalTurnsSeen !== "number") entry.totalTurnsSeen = 0;
@@ -701,6 +703,28 @@ function syncTurnCounter() {
     entry.lastChatLen = curLen;
   }
   saveStore(store);
+}
+
+let origPlaceholder = null;
+
+function applyInputPlaceholder() {
+  const textarea = document.getElementById("send_textarea");
+  if (!textarea) return;
+  if (origPlaceholder === null) {
+    origPlaceholder = textarea.getAttribute("placeholder") || "";
+  }
+  const charKey = getCurrentCharKey();
+  if (!charKey) {
+    textarea.setAttribute("placeholder", origPlaceholder);
+    return;
+  }
+  const store = loadStore();
+  const entry = store.chars[charKey];
+  if (entry?.placeholder?.trim()) {
+    textarea.setAttribute("placeholder", entry.placeholder.trim());
+  } else {
+    textarea.setAttribute("placeholder", origPlaceholder);
+  }
 }
 
 let inlineTalkOpen = false;
@@ -3067,10 +3091,19 @@ async function openScrapbookModal(initialTab = "cards") {
 
         <div class="fsb_field" style="margin-top:6px;">
           <label for="fsb_c_nick">호칭 / 별명 (비워두면 원래 이름)</label>
-          <div class="fsb_btn_row">
-            <input id="fsb_c_nick" class="text_pole" type="text" style="flex:1;" value="${escapeHtml(entry.nickname || "")}" placeholder="예: 바론" />
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_c_save">💾 저장</button>
+          <input id="fsb_c_nick" class="text_pole" type="text" value="${escapeHtml(entry.nickname || "")}" placeholder="예: 바론" />
+        </div>
+
+        <div class="fsb_field" style="margin-top:6px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <label for="fsb_c_ph">입력창 안내 문구 (비워두면 기본 문구)</label>
+            <button type="button" class="menu_button fsb_mini_btn" id="fsb_c_ph_ai">✨ AI 추천</button>
           </div>
+          <input id="fsb_c_ph" class="text_pole" type="text" value="${escapeHtml(entry.placeholder || "")}" placeholder="예: 고스트와 긴장감 넘치는 대화를 이어가세요..." />
+        </div>
+
+        <div class="fsb_btn_row" style="margin-top:6px;">
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_c_save">💾 호칭·입력창 문구 저장</button>
         </div>
       </div>
     `;
@@ -3170,13 +3203,40 @@ async function openScrapbookModal(initialTab = "cards") {
       };
     });
 
+    body.querySelector("#fsb_c_ph_ai").onclick = async (e) => {
+      playSfx("blip");
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "⏳ 추천 중...";
+      try {
+        const ch = characters.find((c) => (c.avatar || "") === selectedKey);
+        const prompt = [
+          `캐릭터 '${ch?.name || entry.name}'의 채팅방 입력창에 띄울 분위기 있는 안내 문구 1줄(25자 이내, 한국어)만 작성하세요.`,
+          "예: 고스트와 긴장감 넘치는 대화를 이어가세요...",
+          `캐릭터 성격: ${(ch?.personality || ch?.description || "").slice(0, 400)}`,
+          "따옴표나 설명 없이 1줄만 출력:",
+        ].join("\n");
+        const rec = await callProfileAI([{ role: "user", content: prompt }], 80);
+        const clean = rec.replace(/^["'「]+|["'」]+$/g, "").trim();
+        if (clean) body.querySelector("#fsb_c_ph").value = clean;
+        playSfx("flip");
+      } catch (err) {
+        toastr?.error?.(err?.message || "추천 생성 실패");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ AI 추천";
+      }
+    };
+
     body.querySelector("#fsb_c_save").onclick = () => {
       const st = loadStore();
       const en = getCharEntry(st, selectedKey);
       en.setupDone = true;
       en.nickname = body.querySelector("#fsb_c_nick").value.trim();
+      en.placeholder = body.querySelector("#fsb_c_ph").value.trim();
       saveStore(st);
       playSfx("save");
+      applyInputPlaceholder();
       renderMemoryWidget();
       renderModal();
       toastr?.success?.("설정을 저장했어요!");
@@ -3362,6 +3422,7 @@ function refreshChatUI() {
       saveStore(st);
     }
   }
+  applyInputPlaceholder();
   renderMemoryWidget();
   injectMessageButtons();
   updateWandMenu();
