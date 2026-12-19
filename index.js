@@ -1467,7 +1467,6 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
       <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 명대사·명서술 골라 담기">✨</button>
       <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="위젯 아래에 바로 미니토크 펼치기">✍️</button>
       <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
-      ${scraps.length > 1 ? `<button type="button" class="fsb-w-icon-btn fsb-w-next" title="다른 문장 보기">🔄</button>` : ""}
       <button type="button" class="fsb-w-icon-btn fsb-w-hide" title="이번 세션에서 숨기기">✕</button>
     </div>
   `;
@@ -1513,17 +1512,6 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
       } finally {
         renderMemoryWidget();
       }
-      return;
-    }
-    if (e.target.closest(".fsb-w-next")) {
-      e.stopPropagation();
-      playSfx("blip");
-      const st = loadStore();
-      const en = getCharEntry(st, charKey);
-      en.lastWhisper = "";
-      saveStore(st);
-      currentQuoteIndex += 1;
-      renderMemoryWidget();
       return;
     }
     if (e.target.closest(".fsb-w-hide")) {
