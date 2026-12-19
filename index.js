@@ -3837,7 +3837,15 @@ jQuery(async () => {
       setTimeout(refreshChatUI, 80);
     });
     eventSource.on(event_types.USER_MESSAGE_RENDERED, () => {
-      setTimeout(refreshChatUI, 80);
+      setTimeout(() => {
+        syncTurnCounter();
+        const last = Array.isArray(chat) && chat.length ? chat[chat.length - 1] : null;
+        if (last?.is_user && !isGeneratingNow) {
+          showGenBadge();
+        } else {
+          refreshChatUI();
+        }
+      }, 80);
     });
     eventSource.on(event_types.MESSAGE_RECEIVED, () => {
       removeGenBadge();
@@ -3875,7 +3883,7 @@ jQuery(async () => {
     }
     eventSource.on(event_types.MESSAGE_SENT, () => {
       setTimeout(() => {
-        showGenBadge();
+        if (!isGeneratingNow) showGenBadge();
       }, 60);
     });
     eventSource.on(event_types.GENERATION_STARTED, (_type, _opts, dryRun) => {
@@ -3883,8 +3891,7 @@ jQuery(async () => {
       if (!isGeneratingNow) showGenBadge();
     });
     eventSource.on(event_types.GENERATION_ENDED, () => {
-      const stopVisible = document.querySelector("#mes_stop")?.offsetParent !== null;
-      if (!stopVisible) removeGenBadge();
+      // MESSAGE_RECEIVED / GENERATION_STOPPED에서 종료 처리 (백그라운드 확장 오작동 방지)
     });
     if (event_types.GENERATION_STOPPED) {
       eventSource.on(event_types.GENERATION_STOPPED, () => {
