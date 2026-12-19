@@ -2151,17 +2151,21 @@ async function openPhotoLightbox(charKey, hostEl = null) {
   let baseY = 0;
   let pinchStartDist = 0;
   let pinchScale = 1;
+  let pinchStartMidX = 0;
+  let pinchStartMidY = 0;
+  let panX = 0;
+  let panY = 0;
 
   const applyTransform = () => {
     const inner = overlay.querySelector(".fsb_lightbox_inner");
     if (inner) inner.style.transform = `translate3d(calc(-50% + ${dragX}px), calc(-50% + ${dragY}px), 0)`;
   };
 
-  const applyPinchScale = (scale, smooth = false) => {
+  const applyPinchTransform = (scale, px, py, smooth = false) => {
     const imgEl = overlay.querySelector(".fsb_lightbox_img");
     if (!imgEl) return;
-    imgEl.style.transition = smooth ? "transform 0.22s ease" : "none";
-    imgEl.style.transform = `scale(${scale})`;
+    imgEl.style.transition = smooth ? "transform 0.24s ease" : "none";
+    imgEl.style.transform = `translate3d(${px}px, ${py}px, 0) scale(${scale})`;
   };
 
   const onPointerMove = (e) => {
@@ -2208,7 +2212,7 @@ async function openPhotoLightbox(charKey, hostEl = null) {
     const inner = overlay.querySelector(".fsb_lightbox_inner");
     inner.onclick = (e) => e.stopPropagation();
 
-    // 두 손가락 핀치 줌 (손가락 떼면 부드럽게 원상복구되어 닫기 버튼 가리지 않음)
+    // 두 손가락 핀치 줌 (짚은 지점 중심으로 확대 + 요리조리 이동, 손가락 떼면 원상복구)
     inner.addEventListener(
       "touchstart",
       (e) => {
@@ -2217,7 +2221,19 @@ async function openPhotoLightbox(charKey, hostEl = null) {
           const dx = e.touches[0].clientX - e.touches[1].clientX;
           const dy = e.touches[0].clientY - e.touches[1].clientY;
           pinchStartDist = Math.hypot(dx, dy) || 1;
+          pinchStartMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+          pinchStartMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
           pinchScale = 1;
+          panX = 0;
+          panY = 0;
+          if (imgEl) {
+            const r = imgEl.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) {
+              const ox = Math.max(0, Math.min(100, ((pinchStartMidX - r.left) / r.width) * 100));
+              const oy = Math.max(0, Math.min(100, ((pinchStartMidY - r.top) / r.height) * 100));
+              imgEl.style.transformOrigin = `${ox.toFixed(1)}% ${oy.toFixed(1)}%`;
+            }
+          }
         }
       },
       { passive: true }
@@ -2230,8 +2246,12 @@ async function openPhotoLightbox(charKey, hostEl = null) {
           const dx = e.touches[0].clientX - e.touches[1].clientX;
           const dy = e.touches[0].clientY - e.touches[1].clientY;
           const dist = Math.hypot(dx, dy);
-          pinchScale = Math.max(1, Math.min(3.2, dist / pinchStartDist));
-          applyPinchScale(pinchScale, false);
+          const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+          const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          pinchScale = Math.max(1, Math.min(3.6, dist / pinchStartDist));
+          panX = midX - pinchStartMidX;
+          panY = midY - pinchStartMidY;
+          applyPinchTransform(pinchScale, panX, panY, false);
         }
       },
       { passive: false }
@@ -2239,10 +2259,12 @@ async function openPhotoLightbox(charKey, hostEl = null) {
     inner.addEventListener(
       "touchend",
       (e) => {
-        if (e.touches.length < 2 && pinchScale > 1) {
+        if (e.touches.length < 2 && (pinchScale > 1 || panX !== 0 || panY !== 0)) {
           pinchScale = 1;
           pinchStartDist = 0;
-          applyPinchScale(1, true);
+          panX = 0;
+          panY = 0;
+          applyPinchTransform(1, 0, 0, true);
         }
       },
       { passive: true }
