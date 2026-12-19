@@ -849,6 +849,35 @@ async function generateWhisperFromChat(charKey, prevWhispers = []) {
   return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
 }
 
+async function replyMiniTalk(charKey, userText, talkHistory = []) {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const snippet = getRecentChatSnippet(6);
+
+  const sys = [
+    `당신은 '${ch?.name || entry.name}'입니다. 본편 RP가 진행되는 바로 지금 순간, 유저가 짧게 건넨 한마디에 1~2문장(60자 이내)으로 짧고 자연스럽게 대답하세요.`,
+    "중요 안전 규칙:",
+    "1) 본편 대화의 직전 감정선과 태도(싸우는 중이면 여전히 차갑거나 날 선 태도, 다정하면 다정한 태도)를 100% 그대로 유지하세요.",
+    "2) 본편 스토리에 없는 화해, 사과, 고백, 미래 약속을 임의로 지어내거나 태도를 급변시키지 마세요.",
+    "3) 이 대화는 본편에 기록되지 않는 대기실 귓속말이므로 짧고 담백하게 반응하세요.",
+    `캐릭터 설명: ${(ch?.description || "").slice(0, 500)}`,
+    `성격: ${(ch?.personality || "").slice(0, 250)}`,
+    snippet ? `방금 본편 RP 상황:\n${snippet}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const msgs = [{ role: "system", content: sys }];
+  for (const h of talkHistory.slice(-6)) {
+    msgs.push({ role: h.role, content: h.text });
+  }
+  msgs.push({ role: "user", content: userText });
+
+  const raw = await callProfileAI(msgs, 160);
+  return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
+}
+
 async function generateDiaryOrLetter(charKey, kind = "diary") {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
@@ -1048,7 +1077,13 @@ function renderMemoryWidget() {
   }
 
   let quoteHtml = "마음에 남는 대사 옆 💌 버튼으로 순간을 간직해보세요";
-  if (entry.lastWhisper) {
+  if (isGeneratingNow && entry.customEnabled && Array.isArray(entry.genMessages) && entry.genMessages.length > 0) {
+    const list = entry.genMessages.map((x) => x.trim()).filter(Boolean);
+    if (list.length > 0) {
+      const genLine = list[Math.floor(Math.random() * list.length)];
+      quoteHtml = `⏳ ${escapeHtml(genLine)}`;
+    }
+  } else if (entry.lastWhisper) {
     quoteHtml = `💬 “${escapeHtml(entry.lastWhisper)}”`;
   } else if (scraps.length > 0) {
     const idx = ((currentQuoteIndex % scraps.length) + scraps.length) % scraps.length;
@@ -1133,29 +1168,17 @@ function renderMemoryWidget() {
   };
 }
 
+let isGeneratingNow = false;
+
 function showGenBadge() {
-  removeGenBadge();
-  const charKey = getCurrentCharKey();
-  if (!charKey) return;
-  const store = loadStore();
-  const entry = store.chars[charKey];
-  if (!entry?.customEnabled || !Array.isArray(entry.genMessages) || entry.genMessages.length === 0) return;
-
-  const list = entry.genMessages.map((x) => x.trim()).filter(Boolean);
-  if (list.length === 0) return;
-  const msg = list[Math.floor(Math.random() * list.length)];
-
-  const sendForm = document.getElementById("send_form");
-  if (!sendForm || !sendForm.parentElement) return;
-
-  const badge = document.createElement("div");
-  badge.id = "fsb_gen_badge";
-  badge.textContent = `💬 ${msg}`;
-  sendForm.parentElement.insertBefore(badge, sendForm);
+  isGeneratingNow = true;
+  renderMemoryWidget();
 }
 
 function removeGenBadge() {
   document.getElementById("fsb_gen_badge")?.remove();
+  isGeneratingNow = false;
+  renderMemoryWidget();
 }
 
 function isMessageScraped(entry, mesText) {
@@ -1878,10 +1901,10 @@ async function openScrapbookModal(initialTab = "cards") {
     const latestStore = loadStore();
     const entry = getCharEntry(latestStore, selectedKey);
     const displayName = getDisplayName(entry);
-    const visualUrl = getCharacterVisualUrl(entry, true);
-    const isPixel = entry.pixelMode !== "default";
+    const visualUrl = getCharacterVisualUrl(entry);
     const scraps = entry.scraps || [];
     if (!Array.isArray(modal._whisperHistory)) modal._whisperHistory = [];
+    if (!Array.isArray(modal._talkHistory)) modal._talkHistory = [];
 
     const allTags = new Set(["전체"]);
     scraps.forEach((sc) => (sc.tags || []).forEach((t) => allTags.add(t)));
@@ -1931,6 +1954,25 @@ async function openScrapbookModal(initialTab = "cards") {
       <div class="fsb_whisper_bubble" id="fsb_modal_whisper">
         <span id="fsb_modal_whisper_txt">${entry.lastWhisper ? `💬 “${escapeHtml(entry.lastWhisper)}”` : `👆 왼쪽 <b>${escapeHtml(displayName)}</b> 캐릭터를 콕 누르면 지금 상황의 속마음을 들을 수 있어요!`}</span>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_modal_whisper_btn">💬 속마음</button>
+      </div>
+
+      <div class="fsb_mini_talk_box">
+        ${
+          modal._talkHistory.length > 0
+            ? `<div class="fsb_talk_log" id="fsb_talk_log">
+                ${modal._talkHistory
+                  .slice(-6)
+                  .map(
+                    (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+        <div class="fsb_talk_input_row">
+          <input id="fsb_talk_input" class="text_pole" type="text" placeholder="기다리는 동안 ${escapeHtml(displayName)}에게 짧게 말 걸기 (본편 RP엔 반영 안 됨)" style="flex:1;" />
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_send">전송</button>
+        </div>
       </div>
 
       <div class="fsb_tabs">
@@ -2018,6 +2060,41 @@ async function openScrapbookModal(initialTab = "cards") {
     }
     const wBtnEl = modal.querySelector("#fsb_modal_whisper_btn");
     if (wBtnEl) wBtnEl.onclick = triggerWhisper;
+
+    const talkInput = modal.querySelector("#fsb_talk_input");
+    const talkSend = modal.querySelector("#fsb_talk_send");
+    const sendMiniTalk = async () => {
+      const txt = talkInput?.value?.trim();
+      if (!txt || !talkSend) return;
+      playSfx("blip");
+      talkInput.value = "";
+      talkSend.disabled = true;
+      talkSend.textContent = "⏳";
+      modal._talkHistory.push({ role: "user", text: txt });
+      try {
+        const reply = await replyMiniTalk(selectedKey, txt, modal._talkHistory.slice(0, -1));
+        if (reply) {
+          modal._talkHistory.push({ role: "assistant", text: reply });
+          playSfx("next");
+        }
+      } catch (err) {
+        toastr?.error?.(err?.message || "대답을 불러오지 못했습니다.");
+      } finally {
+        renderModal();
+        const logEl = modal.querySelector("#fsb_talk_log");
+        if (logEl) logEl.scrollTop = logEl.scrollHeight;
+        modal.querySelector("#fsb_talk_input")?.focus();
+      }
+    };
+    if (talkSend) talkSend.onclick = sendMiniTalk;
+    if (talkInput) {
+      talkInput.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendMiniTalk();
+        }
+      };
+    }
 
     modal.querySelector("#fsb_toggle_fs").onclick = () => {
       playSfx("blip");
@@ -2891,6 +2968,16 @@ function initSettingsPanel() {
 
 function refreshChatUI() {
   syncTurnCounter();
+  const charKey = getCurrentCharKey();
+  if (charKey && Array.isArray(chat) && chat.length > 0) {
+    const lastAi = [...chat].reverse().find((m) => !m.is_user && m.mes);
+    if (lastAi) {
+      const st = loadStore();
+      const en = getCharEntry(st, charKey);
+      en.currentMood = detectMoodFromText(stripInfoBlocks(lastAi.mes));
+      saveStore(st);
+    }
+  }
   applyInputPlaceholder();
   renderMemoryWidget();
   injectMessageButtons();

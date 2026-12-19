@@ -404,6 +404,41 @@ dialog:has(.fsb_fullscreen) {
   justify-content: space-between;
   gap: 8px;
 }
+.fsb_mini_talk_box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.22));
+}
+.fsb_talk_log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+  font-size: 0.85em;
+}
+.fsb_talk_line {
+  padding: 4px 8px;
+  border-radius: 7px;
+  line-height: 1.4;
+}
+.fsb_talk_line.user {
+  align-self: flex-end;
+  background: rgba(255, 140, 185, 0.22);
+}
+.fsb_talk_line.char {
+  align-self: flex-start;
+  background: rgba(128, 128, 128, 0.14);
+}
+.fsb_talk_input_row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
 .fsb_header_meta {
   display: flex;
   flex-direction: column;
