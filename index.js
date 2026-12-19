@@ -1127,6 +1127,7 @@ function renderMemoryWidget() {
           const en = getCharEntry(st, charKey);
           en.lastWhisper = w;
           saveStore(st);
+          isGeneratingNow = false;
           playSfx("next");
         }
       } catch (err) {
@@ -1169,13 +1170,23 @@ function renderMemoryWidget() {
 }
 
 let isGeneratingNow = false;
+let genSafetyTimer = null;
 
 function showGenBadge() {
   isGeneratingNow = true;
+  if (genSafetyTimer) clearTimeout(genSafetyTimer);
+  genSafetyTimer = setTimeout(() => {
+    isGeneratingNow = false;
+    renderMemoryWidget();
+  }, 90000);
   renderMemoryWidget();
 }
 
 function removeGenBadge() {
+  if (genSafetyTimer) {
+    clearTimeout(genSafetyTimer);
+    genSafetyTimer = null;
+  }
   document.getElementById("fsb_gen_badge")?.remove();
   isGeneratingNow = false;
   renderMemoryWidget();
@@ -1924,7 +1935,7 @@ async function openScrapbookModal(initialTab = "cards") {
     modal.innerHTML = `
       <div class="fsb_header">
         <div class="fsb_header_left">
-          ${visualUrl ? `<img class="fsb_char_avatar ${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : ""}
+          ${visualUrl ? `<img class="fsb_char_avatar" src="${escapeHtml(visualUrl)}" alt="" />` : ""}
           <div class="fsb_header_meta">
             <select class="text_pole fsb_char_select" id="fsb_modal_char_sel">
               ${mergedKeys
@@ -2114,9 +2125,9 @@ async function openScrapbookModal(initialTab = "cards") {
     const body = modal.querySelector("#fsb_tab_body");
 
     if (activeTab === "intro") {
-      renderIntroStage(body, entry, visualUrl, isPixel);
+      renderIntroStage(body, entry, visualUrl);
     } else if (activeTab === "cards") {
-      renderCardsTab(body, entry, displayName, visualUrl, isPixel, scraps, allTags, filtered);
+      renderCardsTab(body, entry, displayName, visualUrl, scraps, allTags, filtered);
     } else if (activeTab === "memories") {
       renderMemoriesTab(body, entry, displayName);
     } else if (activeTab === "diary") {
@@ -2384,7 +2395,7 @@ async function openScrapbookModal(initialTab = "cards") {
     });
   }
 
-  function renderIntroStage(body, entry, visualUrl, isPixel) {
+  function renderIntroStage(body, entry, visualUrl) {
     const displayName = getDisplayName(entry);
     const hearts = "♥".repeat(Math.min(4, introStep)) + "♡".repeat(Math.max(0, 4 - introStep));
     body.innerHTML = `<div class="fsb_vn_stage" id="fsb_vn_stage"></div>`;
@@ -2398,7 +2409,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
         <div class="fsb_vn_title_screen">
           <div class="fsb_vn_sprite_frame fsb_bounce">
-            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "🕹️"}
+            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "🕹️"}
           </div>
           <div class="fsb_vn_title_logo">MEMORY SIMULATOR</div>
           <div style="font-size:0.9em;opacity:0.86;">${escapeHtml(entry.name)}와의 소중한 순간을 기록하는 루트를 시작합니다.</div>
@@ -2421,7 +2432,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
         <div class="fsb_vn_portrait_box">
           <div class="fsb_vn_sprite_frame fsb_bounce">
-            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "🕹️"}
+            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "🕹️"}
           </div>
         </div>
         <div class="fsb_vn_dialogue">
@@ -2521,7 +2532,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
         <div class="fsb_vn_portrait_box">
           <div class="fsb_vn_sprite_frame fsb_bounce">
-            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "💌"}
+            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "💌"}
           </div>
         </div>
         <div class="fsb_vn_dialogue">
@@ -2578,7 +2589,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
         <div class="fsb_vn_portrait_box">
           <div class="fsb_vn_sprite_frame fsb_bounce">
-            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "💌"}
+            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "💌"}
           </div>
         </div>
         <div class="fsb_vn_dialogue">
@@ -2607,7 +2618,7 @@ async function openScrapbookModal(initialTab = "cards") {
     }
   }
 
-  function renderCardsTab(body, entry, displayName, visualUrl, isPixel, scraps, allTags, filtered) {
+  function renderCardsTab(body, entry, displayName, visualUrl, scraps, allTags, filtered) {
     body.innerHTML = `
       <div class="fsb_filter_bar" style="margin-bottom:10px;">
         <div class="fsb_tag_chips">
@@ -2629,7 +2640,7 @@ async function openScrapbookModal(initialTab = "cards") {
                   <div class="fsb_photocard" data-id="${escapeHtml(sc.id)}">
                     <div class="fsb_card_top">
                       <div class="fsb_card_author">
-                        ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : ""}
+                        ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" />` : ""}
                         <span>${escapeHtml(displayName)}</span>
                       </div>
                       <span>${formatDateKo(sc.createdAt)}</span>
