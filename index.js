@@ -102,31 +102,30 @@ function playSfx(type = "blip") {
     };
 
     if (type === "blip") {
-      // 사각— 연필/만년필로 짧게 긋는 소리
-      playFriction(0, 0.09, "bandpass", 3200, 5200, 1.3, 0.48, 0.22);
-      playFriction(0.01, 0.075, "highpass", 4200, 5800, 0.7, 0.24, 0.25);
+      // 따뜻하고 부드러운 사각- 펜 터치
+      playFriction(0, 0.085, "bandpass", 1200, 1900, 1.1, 0.45, 0.28);
     } else if (type === "type") {
-      // 또렷하고 쫀득한 ASMR 기계식 키보드 타건음
-      const jitter = 0.9 + Math.random() * 0.22;
-      playFriction(0, 0.016, "highpass", 2600 * jitter, 3800 * jitter, 0.9, 0.55, 0.08);
-      playFriction(0.002, 0.03, "bandpass", 950 * jitter, 620 * jitter, 1.2, 0.5, 0.12);
+      // 조약돌/보글보글 크리미 키보드 (고음 날카로움 제거, 묵직한 중저음 공명)
+      const jitter = 0.92 + Math.random() * 0.16;
+      playFriction(0, 0.036, "bandpass", 290 * jitter, 155 * jitter, 2.6, 0.85, 0.18);
+      playFriction(0.002, 0.022, "lowpass", 820 * jitter, 380 * jitter, 0.7, 0.42, 0.15);
     } else if (type === "open") {
-      // 두꺼운 사전 스르르르륵 넘기는 소리 (연속 페이지 훑기)
-      for (let i = 0; i < 7; i++) {
-        const t = i * 0.038;
-        const f = 1900 + i * 320;
-        playFriction(t, 0.065, "bandpass", f, f * 1.35, 1.1, 0.36 + i * 0.03, 0.25);
+      // 부드럽고 묵직한 두꺼운 책 스르륵 넘기기
+      for (let i = 0; i < 6; i++) {
+        const t = i * 0.042;
+        const f = 700 + i * 160;
+        playFriction(t, 0.085, "bandpass", f, f * 1.25, 0.95, 0.4 + i * 0.03, 0.3);
       }
-      playFriction(0.24, 0.16, "highpass", 2400, 1500, 0.8, 0.32, 0.2);
+      playFriction(0.24, 0.18, "bandpass", 1100, 680, 0.85, 0.36, 0.25);
     } else if (type === "flip" || type === "next") {
-      // 팔락—! 종이 한 장 넘기는 소리
-      playFriction(0, 0.12, "highpass", 2200, 4800, 0.8, 0.45, 0.22);
-      playFriction(0.075, 0.17, "bandpass", 3600, 1800, 1.0, 0.48, 0.18);
+      // 귀에 착 감기는 부드러운 종이 팔락 소리
+      playFriction(0, 0.13, "bandpass", 950, 1950, 0.9, 0.46, 0.28);
+      playFriction(0.08, 0.17, "bandpass", 1550, 780, 1.0, 0.44, 0.24);
     } else if (type === "save" || type === "fanfare") {
-      // 사각사각 두 번 적고 종이 팔락 덮기
-      playFriction(0, 0.12, "bandpass", 3200, 5000, 1.5, 0.52, 0.22);
-      playFriction(0.13, 0.13, "bandpass", 3500, 5400, 1.5, 0.55, 0.22);
-      playFriction(0.27, 0.16, "highpass", 2400, 4200, 0.8, 0.4, 0.2);
+      // 사각사각 두 번 적고 부드럽게 노트 덮기
+      playFriction(0, 0.11, "bandpass", 1300, 2100, 1.2, 0.48, 0.25);
+      playFriction(0.12, 0.12, "bandpass", 1500, 2300, 1.2, 0.5, 0.25);
+      playFriction(0.25, 0.17, "bandpass", 1100, 700, 0.9, 0.4, 0.25);
     }
   } catch {}
 }
@@ -3219,14 +3218,14 @@ async function openScrapbookModal(initialTab = "cards") {
       btn.textContent = "⏳ 추천 중...";
       try {
         const ch = characters.find((c) => (c.avatar || "") === selectedKey);
-        const snippet = selectedKey === getCurrentCharKey() ? getRecentChatSnippet(3) : "";
         const prompt = [
-          `캐릭터 '${getDisplayName(entry)}' 채팅방의 메시지 입력창에 띄워둘 짧은 안내 문구(22자 이내, 한국어)를 1개만 작성하세요.`,
-          "절대 금지: '차가운 시선', '숨겨진 진실', '은밀한 대화', '~하십시오' 같은 오글거리거나 촌스러운 판타지 광고 문투.",
-          "스타일: 담백하고 자연스럽게, 지금 채팅 상황이나 캐릭터 말투가 살짝 묻어나는 한 줄.",
-          "좋은 예시: 무전 너머로 뭐라고 건넬까? / 그에게 다음 말을 이어가 보세요 / 오늘 밤, 고스트에게 남길 한마디",
-          `캐릭터 성격: ${(ch?.personality || ch?.description || "").slice(0, 350)}`,
-          snippet ? `현재 대화 분위기:\n${snippet.slice(0, 350)}` : "",
+          `캐릭터 '${getDisplayName(entry)}' 채팅방의 메시지 입력창에 띄워둘 짧은 안내 문구(20자 이내, 한국어)를 1개만 작성하세요.`,
+          "규칙:",
+          "1) 현재 채팅 장면이 아니라, 아래 캐릭터 시트의 성격과 직업/분위기에만 맞춰 담백하게 쓰세요.",
+          "2) '그녀/그', '차가운 시선', '숨겨진 진실', '은밀한 대화', '~하십시오' 같은 표현은 쓰지 마세요.",
+          `예시: ${getDisplayName(entry)}와 이어갈 이야기...`,
+          `캐릭터 설명: ${(ch?.description || "").slice(0, 450)}`,
+          `성격: ${(ch?.personality || "").slice(0, 250)}`,
           "따옴표나 설명 없이 1줄만 출력:",
         ]
           .filter(Boolean)
@@ -3529,7 +3528,7 @@ jQuery(async () => {
         if (!s.sfxEnabled || mode === "off") return;
         const t = e.target;
         if (!t || (t.tagName !== "INPUT" && t.tagName !== "TEXTAREA")) return;
-        const inNote = Boolean(t.closest(".fsb_modal_root, .fsb_save_popup, .fsb_pov_popup, #fsb_inline_talk_panel"));
+        const inNote = Boolean(t.closest(".fsb_modal, .fsb_save_popup, .fsb_pov_popup, #fsb_inline_talk_panel"));
         const inMain = t.id === "send_textarea";
         if (mode === "note" && !inNote) return;
         if (mode === "all" && !inNote && !inMain) return;
