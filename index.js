@@ -465,17 +465,18 @@ function renderChibiToDataUrl(cfg = {}, mood = "normal") {
 
   // 5. 머리카락 윗부분 & 스타일
   if (c.hairStyle === "slick") {
-    // 포마드·올백: 이마 시원하게 드러내고 뒤로 넘긴 입체 볼륨!
-    rect(10, 4, 12, 4, hair.base);
-    rect(11, 3, 10, 2, hair.base);
-    rect(12, 4, 7, 1, hair.hi); // 포마드 광택
-    rect(13, 5, 6, 1, hair.hi);
-    // M자/이마 라인 살짝
-    rect(9, 6, 2, 6, hair.shade);
-    rect(21, 6, 2, 6, hair.shade);
+    // 포마드·올백: 풍성하고 엣지있는 젊은 볼륨! (할아버지 느낌 제거)
+    rect(10, 3, 12, 5, hair.base);
+    rect(11, 2, 10, 2, hair.base);
+    rect(12, 3, 7, 1, hair.hi); // 윗머리 광택
+    rect(13, 4, 5, 1, hair.hi);
+    // 사이드 페이드 & 깔끔한 이마 라인
+    rect(9, 5, 2, 7, hair.shade);
+    rect(21, 5, 2, 7, hair.shade);
     px(11, 7, hair.base);
     px(20, 7, hair.base);
-    px(15, 7, hair.shade); // 살짝 내린 잔머리 1가닥 포인트
+    px(14, 7, hair.base); // 살짝 내린 앞머리 포인트
+    px(15, 8, hair.shade);
   } else {
     // 기본 덮머·장발·웨이브·포니테일 앞머리
     rect(9, 4, 14, 4, hair.base);
@@ -534,13 +535,15 @@ function renderChibiToDataUrl(cfg = {}, mood = "normal") {
 
   // 6. 소품·귀
   if (c.prop === "glasses") {
+    // 세련된 다크 프레임 안경 (피부색과 안 뭉개지게!)
     for (const gx of [10, 17]) {
-      rect(gx, 11, 5, 1, "#d8c49a");
-      rect(gx, 15, 5, 1, "#d8c49a");
-      rect(gx, 11, 1, 5, "#d8c49a");
-      rect(gx + 4, 11, 1, 5, "#d8c49a");
+      rect(gx, 11, 5, 1, "#262833");
+      rect(gx, 15, 5, 1, "#262833");
+      rect(gx, 11, 1, 5, "#262833");
+      rect(gx + 4, 11, 1, 5, "#262833");
+      px(gx + 1, 12, "rgba(195,228,255,0.42)");
     }
-    rect(15, 12, 2, 1, "#d8c49a");
+    rect(15, 12, 2, 1, "#262833");
   } else if (c.prop === "cat") {
     rect(9, 1, 3, 3, hair.base);
     rect(20, 1, 3, 3, hair.base);
@@ -2615,7 +2618,7 @@ async function openScrapbookModal(initialTab = "cards") {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <b>👾 캐릭터 표현 방식</b>
           <div class="fsb_btn_row">
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_replay_intro">🎮 오프닝 다시 보기</button>
+            <button type="button" class="menu_button fsb_mini_btn" id="fsb_replay_intro">🎮 루트 다시 설정</button>
             <span class="fsb_chip ${entry.pixelMode === "default" ? "active" : ""}" data-pmode="default">📷 기본 프사</span>
             <span class="fsb_chip ${entry.pixelMode === "portrait" ? "active" : ""}" data-pmode="portrait">🖼️ 도트 초상화</span>
             <span class="fsb_chip ${entry.pixelMode === "chibi" ? "active" : ""}" data-pmode="chibi">👾 SD 픽셀 인형</span>
