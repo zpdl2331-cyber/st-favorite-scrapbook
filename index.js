@@ -338,6 +338,30 @@ async function deleteGalleryPhoto(photoId) {
   });
 }
 
+async function clearCharacterPhotos(charKey) {
+  if (!charKey) return;
+  const photos = await getGalleryPhotos(charKey);
+  if (!photos.length) return;
+  const db = await openPhotoDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
+    const store = tx.objectStore(PHOTO_STORE_NAME);
+    photos.forEach((p) => store.delete(p.id));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("사진 정리 실패"));
+  });
+}
+
+async function clearAllGalleryPhotos() {
+  const db = await openPhotoDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
+    tx.objectStore(PHOTO_STORE_NAME).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("전체 사진 정리 실패"));
+  });
+}
+
 async function preloadActivePhoto(charKey, entry) {
   if (!charKey || !entry?.selectedPhotoId) {
     activePhotoCache.delete(charKey);
@@ -573,22 +597,6 @@ async function generateInputReaction(charKey) {
 
   const raw = await callProfileAI([{ role: "user", content: prompt }], 100);
   return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
-}
-
-async function pickBestHighlightIndices(items) {
-  if (!Array.isArray(items) || items.length < 2) return [];
-  const numbered = items
-    .slice(0, 14)
-    .map((it, i) => `[${i}] ${it.display.slice(0, 140)}`)
-    .join("\n");
-  const prompt = [
-    "아래 번호가 붙은 대사/서술 목록에서 감정선이나 여운이 가장 좋은 1~2개의 번호만 골라 쉼표로 구분해 숫자만 출력하세요. (예: 1, 4)",
-    "다른 설명은 절대 쓰지 마세요.",
-    numbered,
-  ].join("\n");
-  const raw = await callProfileAI([{ role: "user", content: prompt }], 40);
-  const nums = (raw.match(/\d+/g) || []).map((n) => Number(n)).filter((n) => n >= 0 && n < items.length);
-  return Array.from(new Set(nums)).slice(0, 2);
 }
 
 async function pickStandoutNarrationIndices(narrations) {
@@ -1302,19 +1310,6 @@ function showGenBadge() {
       .catch(() => {});
 
     if (waitData) {
-      const snapshotMesid = waitData.mesid;
-      const targetList = waitData.dialogues;
-      if (targetList.length >= 2) {
-        pickBestHighlightIndices(targetList)
-          .then((idxs) => {
-            if (!waitData || waitData.mesid !== snapshotMesid || !idxs.length) return;
-            idxs.forEach((i) => {
-              if (targetList[i]) targetList[i].aiPick = true;
-            });
-            renderMemoryWidget();
-          })
-          .catch(() => {});
-      }
       evaluateWaitNarrations(waitData);
     }
   }
@@ -1910,302 +1905,6 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   toastr?.success?.(`${displayName} 스크랩북에 저장했어요!`);
 }
 
-/* ==================== PNG 포토카드 내보내기 ==================== */
-
-function wrapCanvasText(ctx, text, maxWidth) {
-  const lines = [];
-  const paragraphs = String(text || "").split(/\r?\n/);
-  for (const para of paragraphs) {
-    if (!para.trim()) {
-      lines.push("");
-      continue;
-    }
-    let current = "";
-    for (const ch of para) {
-      const test = current + ch;
-      if (ctx.measureText(test).width > maxWidth && current.length > 0) {
-        lines.push(current);
-        current = ch;
-      } else {
-        current = test;
-      }
-    }
-    if (current) lines.push(current);
-  }
-  return lines;
-}
-
-async function renderPhotocardCanvas(entry, scrap, themeName = "retro") {
-  const themes = {
-    retro: {
-      bg: "#161122",
-      card: "#221a35",
-      border: "#ff9bc5",
-      title: "#ffe6f2",
-      sub: "#ceb6cb",
-      text: "#f9f4fb",
-      trans: "#ffd7e9",
-      memoBg: "rgba(255, 155, 197, 0.16)",
-      memoText: "#ffeaf3",
-      accent: "#ff7fb2",
-      isRetro: true,
-    },
-    velvet: {
-      bg: "#16131a",
-      card: "#221d28",
-      border: "#b8849a",
-      title: "#f7e7ee",
-      sub: "#bca8b2",
-      text: "#f3eef2",
-      trans: "#f8d8e6",
-      memoBg: "rgba(255, 160, 195, 0.14)",
-      memoText: "#ffd6e7",
-      accent: "#e589b0",
-      isRetro: false,
-    },
-    cream: {
-      bg: "#efe8df",
-      card: "#fffcf8",
-      border: "#d8c6b8",
-      title: "#2e2421",
-      sub: "#83726c",
-      text: "#352b27",
-      trans: "#5d3a46",
-      memoBg: "#f8edf1",
-      memoText: "#7a4458",
-      accent: "#c86d8e",
-      isRetro: false,
-    },
-  };
-  const th = themes[themeName] || themes.retro;
-  const W = 960;
-  const padOuter = 44;
-  const padInner = 46;
-  const contentW = W - (padOuter + padInner) * 2;
-
-  const tempCanvas = document.createElement("canvas");
-  const mctx = tempCanvas.getContext("2d");
-
-  mctx.font = "400 26px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-  const origLines = scrap.originalText ? wrapCanvasText(mctx, scrap.originalText, contentW - 26) : [];
-  mctx.font = "500 26px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-  const transLines = scrap.translatedText ? wrapCanvasText(mctx, scrap.translatedText, contentW - 26) : [];
-  mctx.font = "italic 23px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-  const memoLines = scrap.memo ? wrapCanvasText(mctx, `“${scrap.memo}”`, contentW - 36) : [];
-
-  const lineH = 39;
-  let bodyH = 0;
-  if (origLines.length) bodyH += origLines.length * lineH + 16;
-  if (origLines.length && transLines.length) bodyH += 24;
-  if (transLines.length) bodyH += transLines.length * lineH + 16;
-  if (memoLines.length) bodyH += memoLines.length * 34 + 36;
-
-  const headerH = 122;
-  const footerH = 74;
-  const H = Math.max(540, padOuter * 2 + padInner * 2 + headerH + bodyH + footerH);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-
-  ctx.fillStyle = th.bg;
-  ctx.fillRect(0, 0, W, H);
-
-  const cx = padOuter;
-  const cy = padOuter;
-  const cw = W - padOuter * 2;
-  const ch = H - padOuter * 2;
-
-  if (th.isRetro) {
-    // 레트로 게임 창 그림자 & 이중 픽셀 테두리
-    ctx.fillStyle = "#0a0712";
-    ctx.fillRect(cx + 8, cy + 8, cw, ch);
-    ctx.fillStyle = th.card;
-    ctx.fillRect(cx, cy, cw, ch);
-    ctx.strokeStyle = th.border;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(cx, cy, cw, ch);
-    ctx.strokeStyle = "rgba(255,255,255,0.2)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx + 10, cy + 10, cw - 20, ch - 20);
-  } else {
-    ctx.fillStyle = th.card;
-    ctx.strokeStyle = th.border;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(cx, cy, cw, ch, 26);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  const innerX = cx + padInner;
-  let y = cy + padInner;
-
-  const visualUrl = getCharacterVisualUrl(entry);
-  const avatarImg = await loadImgFromSrc(visualUrl);
-  const avSize = 78;
-
-  if (avatarImg) {
-    ctx.save();
-    ctx.imageSmoothingEnabled = entry.pixelMode === "default";
-    if (th.isRetro) {
-      ctx.fillStyle = "rgba(255,255,255,0.06)";
-      ctx.fillRect(innerX, y, avSize, avSize);
-      ctx.drawImage(avatarImg, innerX, y, avSize, avSize);
-      ctx.strokeStyle = th.accent;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(innerX, y, avSize, avSize);
-    } else {
-      ctx.beginPath();
-      ctx.arc(innerX + avSize / 2, y + avSize / 2, avSize / 2, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(avatarImg, innerX, y, avSize, avSize);
-      ctx.restore();
-      ctx.strokeStyle = th.accent;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(innerX + avSize / 2, y + avSize / 2, avSize / 2, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  const displayName = getDisplayName(entry);
-  ctx.fillStyle = th.title;
-  ctx.font = "700 30px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-  ctx.fillText(displayName, innerX + avSize + 22, y + 34);
-
-  ctx.fillStyle = th.sub;
-  ctx.font = "400 21px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-  const subLine = `${formatDateKo(scrap.createdAt)}  ·  ${(scrap.tags || []).join(" ")}`;
-  ctx.fillText(subLine, innerX + avSize + 22, y + 67);
-
-  y += headerH;
-
-  ctx.strokeStyle = th.border;
-  ctx.globalAlpha = 0.35;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(innerX, y - 22);
-  ctx.lineTo(innerX + contentW, y - 22);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  const quoteStartY = y;
-  const quoteHeight =
-    (origLines.length ? origLines.length * lineH + 10 : 0) +
-    (origLines.length && transLines.length ? 24 : 0) +
-    (transLines.length ? transLines.length * lineH + 10 : 0);
-
-  if (quoteHeight > 0) {
-    ctx.fillStyle = th.accent;
-    ctx.fillRect(innerX, quoteStartY - 12, 5, quoteHeight);
-  }
-
-  if (origLines.length) {
-    ctx.fillStyle = th.text;
-    ctx.font = "400 26px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-    for (const line of origLines) {
-      ctx.fillText(line, innerX + 22, y + 14);
-      y += lineH;
-    }
-    y += 16;
-  }
-
-  if (origLines.length && transLines.length) {
-    ctx.strokeStyle = th.border;
-    ctx.globalAlpha = 0.35;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(innerX + 22, y - 6);
-    ctx.lineTo(innerX + contentW, y - 6);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-    y += 20;
-  }
-
-  if (transLines.length) {
-    ctx.fillStyle = th.trans;
-    ctx.font = "500 26px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-    for (const line of transLines) {
-      ctx.fillText(line, innerX + 22, y + 14);
-      y += lineH;
-    }
-    y += 16;
-  }
-
-  if (memoLines.length) {
-    const mBoxH = memoLines.length * 34 + 26;
-    ctx.fillStyle = th.memoBg;
-    ctx.beginPath();
-    ctx.roundRect(innerX, y, contentW, mBoxH, th.isRetro ? 8 : 14);
-    ctx.fill();
-
-    ctx.fillStyle = th.memoText;
-    ctx.font = "italic 23px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-    let my = y + 36;
-    for (const line of memoLines) {
-      ctx.fillText(line, innerX + 18, my);
-      my += 34;
-    }
-  }
-
-  const badgeMeta = ACHIEVEMENTS.find((a) => a.id === entry.activeBadge);
-  if (badgeMeta) {
-    ctx.fillStyle = th.accent;
-    ctx.font = "700 19px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(`${badgeMeta.icon} ${badgeMeta.title}`, innerX, cy + ch - 26);
-  }
-
-  ctx.fillStyle = th.sub;
-  ctx.font = "600 19px 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-  ctx.textAlign = "right";
-  ctx.fillText(th.isRetro ? "▶ SAVE · 픽셀 추억 보관함" : "💌 픽셀 추억 보관함", innerX + contentW, cy + ch - 26);
-
-  return canvas;
-}
-
-async function downloadPhotocardPng(entry, scrap, themeName = "retro") {
-  const canvas = await renderPhotocardCanvas(entry, scrap, themeName);
-  const displayName = getDisplayName(entry);
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const safeName = displayName.replace(/[\\/:*?"<>|]/g, "_");
-    a.href = url;
-    a.download = `${safeName}_memory_${formatDateKo(scrap.createdAt)}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    playSfx("save");
-    toastr?.success?.("포토카드 이미지를 저장했어요!");
-  }, "image/png");
-}
-
-async function previewPhotocardPng(entry, scrap, themeName = "retro") {
-  const canvas = await renderPhotocardCanvas(entry, scrap, themeName);
-  const dataUrl = canvas.toDataURL("image/png");
-  const box = document.createElement("div");
-  box.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:10px;";
-  box.innerHTML = `
-    <img src="${dataUrl}" style="max-width:100%;max-height:70vh;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,0.4);" />
-    <div style="font-size:0.85em;opacity:0.8;">실제로 저장될 포토카드 이미지 미리보기입니다.</div>
-  `;
-  const saveNow = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
-    okButton: "🖼️ 이대로 저장하기",
-    cancelButton: "닫기",
-    wide: true,
-  });
-  if (saveNow) {
-    await downloadPhotocardPng(entry, scrap, themeName);
-  }
-}
-
 /* ==================== 사진 크게 보기 라이트박스 ==================== */
 
 async function openPhotoLightbox(charKey, hostEl = null) {
@@ -2359,7 +2058,7 @@ async function openScrapbookModal(initialTab = "cards") {
     const visualUrl = getCharacterVisualUrl(entry);
     const scraps = entry.scraps || [];
     if (!Array.isArray(modal._whisperHistory)) modal._whisperHistory = [];
-    if (!Array.isArray(modal._talkHistory)) modal._talkHistory = [];
+    const talkHistory = entry.talkHistory || [];
 
     const allTags = new Set(["전체"]);
     scraps.forEach((sc) => (sc.tags || []).forEach((t) => allTags.add(t)));
@@ -2416,9 +2115,9 @@ async function openScrapbookModal(initialTab = "cards") {
 
       <div class="fsb_mini_talk_box">
         ${
-          modal._talkHistory.length > 0
+          talkHistory.length > 0
             ? `<div class="fsb_talk_log" id="fsb_talk_log">
-                ${modal._talkHistory
+                ${talkHistory
                   .slice(-6)
                   .map(
                     (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
@@ -2430,6 +2129,7 @@ async function openScrapbookModal(initialTab = "cards") {
         <div class="fsb_talk_input_row">
           <input id="fsb_talk_input" class="text_pole" type="text" placeholder="기다리는 동안 ${escapeHtml(displayName)}에게 짧게 말 걸기 (본편 RP엔 반영 안 됨)" style="flex:1;" />
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_send">전송</button>
+          ${talkHistory.length > 0 ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
         </div>
       </div>
 
@@ -2463,6 +2163,8 @@ async function openScrapbookModal(initialTab = "cards") {
     modal.querySelector("#fsb_toggle_sfx").onclick = () => {
       s.sfxEnabled = !s.sfxEnabled;
       saveSettingsDebounced();
+      const sfxChk = document.getElementById("fsb_sfx_enabled");
+      if (sfxChk) sfxChk.checked = s.sfxEnabled;
       if (s.sfxEnabled) playSfx("blip");
       renderModal();
     };
@@ -2470,7 +2172,7 @@ async function openScrapbookModal(initialTab = "cards") {
     modal.querySelector("#fsb_reset_char").onclick = async () => {
       playSfx("blip");
       const ok = await callGenericPopup(
-        `<b>${escapeHtml(displayName)}</b>의 저장된 스크랩·일기·내면 독백·설정을 모두 지우고 처음부터 다시 시작할까요?`,
+        `<b>${escapeHtml(displayName)}</b>의 저장된 스크랩·일기·내면 독백·사진·설정을 모두 지우고 처음부터 다시 시작할까요?`,
         POPUP_TYPE.CONFIRM,
         "",
         { okButton: "🗑️ 초기화", cancelButton: "취소" }
@@ -2480,6 +2182,7 @@ async function openScrapbookModal(initialTab = "cards") {
       delete st.chars[selectedKey];
       getCharEntry(st, selectedKey);
       saveStore(st);
+      await clearCharacterPhotos(selectedKey).catch(() => {});
       activePhotoCache.delete(selectedKey);
       widgetHiddenSession = false;
       renderMemoryWidget();
@@ -2530,6 +2233,18 @@ async function openScrapbookModal(initialTab = "cards") {
 
     const talkInput = modal.querySelector("#fsb_talk_input");
     const talkSend = modal.querySelector("#fsb_talk_send");
+    const talkClear = modal.querySelector("#fsb_talk_clear");
+    if (talkClear) {
+      talkClear.onclick = () => {
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.talkHistory = [];
+        saveStore(st);
+        renderMemoryWidget();
+        renderModal();
+      };
+    }
     const sendMiniTalk = async () => {
       const txt = talkInput?.value?.trim();
       if (!txt || !talkSend) return;
@@ -2537,16 +2252,24 @@ async function openScrapbookModal(initialTab = "cards") {
       talkInput.value = "";
       talkSend.disabled = true;
       talkSend.textContent = "⏳";
-      modal._talkHistory.push({ role: "user", text: txt });
+      const st1 = loadStore();
+      const en1 = getCharEntry(st1, selectedKey);
+      en1.talkHistory.push({ role: "user", text: txt });
+      saveStore(st1);
       try {
-        const reply = await replyMiniTalk(selectedKey, txt, modal._talkHistory.slice(0, -1));
+        const reply = await replyMiniTalk(selectedKey, txt, en1.talkHistory.slice(0, -1));
         if (reply) {
-          modal._talkHistory.push({ role: "assistant", text: reply });
+          const st2 = loadStore();
+          const en2 = getCharEntry(st2, selectedKey);
+          en2.talkHistory.push({ role: "assistant", text: reply });
+          if (en2.talkHistory.length > 20) en2.talkHistory = en2.talkHistory.slice(-20);
+          saveStore(st2);
           playSfx("next");
         }
       } catch (err) {
         toastr?.error?.(err?.message || "대답을 불러오지 못했습니다.");
       } finally {
+        renderMemoryWidget();
         renderModal();
         const logEl = modal.querySelector("#fsb_talk_log");
         if (logEl) logEl.scrollTop = logEl.scrollHeight;
@@ -3312,6 +3035,7 @@ function initSettingsPanel() {
       );
       if (!ok) return;
       localStorage.removeItem(STORAGE_KEY);
+      await clearAllGalleryPhotos().catch(() => {});
       activePhotoCache.clear();
       widgetHiddenSession = false;
       refreshChatUI();
