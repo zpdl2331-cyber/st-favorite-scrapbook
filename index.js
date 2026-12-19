@@ -72,7 +72,7 @@ const CHIBI_OUTFITS = [
 
 const CHIBI_PROPS = [
   { id: "none", name: "없음" },
-  { id: "whiskey", name: "🥃 위스키" },
+  { id: "gem", name: "💎 보석" },
   { id: "rose", name: "🌹 장미" },
   { id: "glasses", name: "👓 안경" },
   { id: "cat", name: "🐱 고양이귀" },
@@ -134,6 +134,8 @@ function playSfx(type = "blip") {
 
     if (type === "blip") {
       playTone(660, 0, 0.055, "square", 0.035);
+    } else if (type === "type") {
+      playTone(540 + Math.random() * 80, 0, 0.024, "square", 0.015);
     } else if (type === "next") {
       playTone(523.25, 0, 0.05, "triangle", 0.05);
       playTone(783.99, 0.045, 0.07, "triangle", 0.05);
@@ -240,7 +242,7 @@ function loadImgFromSrc(src) {
   });
 }
 
-async function pixelateImageToDataUrl(srcOrFile, pixelSize = 32) {
+async function pixelateImageToDataUrl(srcOrFile, pixelSize = 48) {
   let src = "";
   let revoke = false;
   if (srcOrFile instanceof File || srcOrFile instanceof Blob) {
@@ -254,59 +256,30 @@ async function pixelateImageToDataUrl(srcOrFile, pixelSize = 32) {
   if (revoke) URL.revokeObjectURL(src);
   if (!img) throw new Error("이미지를 불러오지 못했습니다.");
 
-  // 상반신/얼굴 중심 크롭 (위쪽 중심 살짝 반영)
   const minSide = Math.min(img.width, img.height);
   const sx = (img.width - minSide) / 2;
-  const sy = Math.max(0, (img.height - minSide) * 0.25);
+  const sy = Math.max(0, (img.height - minSide) * 0.2);
 
   const small = document.createElement("canvas");
   small.width = pixelSize;
   small.height = pixelSize;
   const sctx = small.getContext("2d");
   sctx.imageSmoothingEnabled = true;
-  sctx.imageSmoothingQuality = "medium";
+  sctx.imageSmoothingQuality = "high";
   sctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, pixelSize, pixelSize);
 
-  // 4x4 Bayer 디더링 + 고대비 레트로 팔레트 양자화 (화질구지 방지, 선명한 도트감!)
-  const bayer = [
-    [0, 8, 2, 10],
-    [12, 4, 14, 6],
-    [3, 11, 1, 9],
-    [15, 7, 13, 5],
-  ];
+  // 디더링 격자 없이 깔끔한 팔레트 정리만
   const imgData = sctx.getImageData(0, 0, pixelSize, pixelSize);
   const d = imgData.data;
-  const levels = 5;
-  const step = 255 / levels;
-
-  for (let y = 0; y < pixelSize; y++) {
-    for (let x = 0; x < pixelSize; x++) {
-      const i = (y * pixelSize + x) * 4;
-      if (d[i + 3] < 20) continue;
-
-      let r = d[i];
-      let g = d[i + 1];
-      let b = d[i + 2];
-
-      // 채도 & 대비 강화
-      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-      r = gray + (r - gray) * 1.22;
-      g = gray + (g - gray) * 1.22;
-      b = gray + (b - gray) * 1.22;
-
-      r = (r - 128) * 1.24 + 128;
-      g = (g - 128) * 1.24 + 128;
-      b = (b - 128) * 1.24 + 128;
-
-      const threshold = (bayer[y % 4][x % 4] / 16 - 0.5) * (step * 0.65);
-      d[i] = Math.min(255, Math.max(0, Math.round((r + threshold) / step) * step));
-      d[i + 1] = Math.min(255, Math.max(0, Math.round((g + threshold) / step) * step));
-      d[i + 2] = Math.min(255, Math.max(0, Math.round((b + threshold) / step) * step));
-    }
+  const step = 18;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 20) continue;
+    d[i] = Math.min(255, Math.max(0, Math.round(d[i] / step) * step));
+    d[i + 1] = Math.min(255, Math.max(0, Math.round(d[i + 1] / step) * step));
+    d[i + 2] = Math.min(255, Math.max(0, Math.round(d[i + 2] / step) * step));
   }
   sctx.putImageData(imgData, 0, 0);
 
-  // 도트 1px 내부 테두리
   sctx.strokeStyle = "#181224";
   sctx.lineWidth = 2;
   sctx.strokeRect(0, 0, pixelSize, pixelSize);
@@ -425,25 +398,20 @@ function renderChibiToDataUrl(cfg = {}) {
   px(22, 12, skin.shade);
   px(22, 13, skin.shade);
 
-  // 4. 눈 & 눈썹 (32x32 핵심 업그레이드!)
+  // 4. 눈 & 눈썹
   if (c.eyeMood === "cool") {
-    // 날카로운 사선 눈썹
-    px(11, 10, hair.shade);
-    px(12, 10, hair.shade);
-    px(13, 11, hair.shade);
-    px(20, 10, hair.shade);
-    px(19, 10, hair.shade);
-    px(18, 11, hair.shade);
-    // 시크한 가로형 깊은 눈 (3x2) + 짙은 상단 아이라인
+    // 정갈하고 날렵한 미남형 일자/살짝 올라간 눈썹
+    rect(11, 10, 3, 1, hair.shade);
+    rect(18, 10, 3, 1, hair.shade);
+    // 시크한 가로형 눈 (흰자 1px + 눈동자 2px + 짙은 눈매 라인)
     rect(11, 12, 3, 1, OUT);
     rect(18, 12, 3, 1, OUT);
-    rect(11, 13, 3, 2, eye.color);
-    rect(18, 13, 3, 2, eye.color);
-    px(11, 13, "#ffffff"); // 작은 눈동자 빛
+    px(11, 13, "#f7f5fa");
+    rect(12, 13, 2, 2, eye.color);
+    rect(18, 13, 2, 2, eye.color);
+    px(20, 13, "#f7f5fa");
+    px(12, 13, "#ffffff");
     px(18, 13, "#ffffff");
-    // 턱/광대 미세 쉐딩 (볼터치 X)
-    px(11, 16, skin.shade);
-    px(20, 16, skin.shade);
   } else {
     // 다정하고 부드러운 눈썹
     rect(11, 10, 3, 1, hair.shade);
@@ -464,14 +432,25 @@ function renderChibiToDataUrl(cfg = {}) {
   px(15, 16, skin.shade);
   px(16, 16, skin.shade);
 
-  // 해골 마스크 (고스트용 소품!)
+  // 고스트 스타일 얼굴 전체 덮는 해골 발라클라바 마스크!
   if (c.prop === "skull") {
-    rect(10, 14, 12, 4, "#24242b");
-    rect(12, 15, 8, 2, "#e8e8ee"); // 해골 이빨/하관
-    px(13, 16, "#24242b");
-    px(15, 16, "#24242b");
-    px(17, 16, "#24242b");
-    px(19, 16, "#24242b");
+    rect(10, 7, 12, 11, "#1e1f26"); // 검은 발라클라바 전체 덮기
+    // 양쪽 눈구멍 + 날카로운 눈빛
+    rect(11, 11, 3, 3, "#101015");
+    rect(18, 11, 3, 3, "#101015");
+    px(12, 12, eye.color);
+    px(13, 12, "#ffffff");
+    px(19, 12, eye.color);
+    px(18, 12, "#ffffff");
+    // 하얀 해골 광대·코·이빨 프린트
+    rect(11, 14, 10, 3, "#ececf2");
+    px(15, 14, "#1e1f26");
+    px(16, 14, "#1e1f26");
+    px(12, 16, "#1e1f26");
+    px(14, 16, "#1e1f26");
+    px(16, 16, "#1e1f26");
+    px(18, 16, "#1e1f26");
+    px(20, 16, "#1e1f26");
   }
 
   // 5. 머리카락 윗부분 & 스타일
@@ -532,10 +511,16 @@ function renderChibiToDataUrl(cfg = {}) {
     rect(7, 7, 2, 5, hair.base);
     rect(22, 6, 3, 6, hair.shade);
     rect(23, 7, 2, 5, hair.base);
-  } else if (c.prop === "whiskey") {
-    rect(23, 22, 4, 4, "#d8ecff");
-    rect(23, 24, 4, 2, "#c87b32");
-    px(24, 23, "#ffffff");
+  } else if (c.prop === "gem") {
+    // 바론용 영롱한 보석 (다이아/사파이어 + 반짝임 + 골드 핀)
+    px(13, 22, "#ffd966"); // 가슴 보석 브로치
+    px(13, 23, "#5ce1e6");
+    rect(23, 21, 4, 4, "#3b82f6");
+    px(24, 21, "#93c5fd");
+    px(25, 22, "#e0f2fe");
+    px(24, 23, "#2563eb");
+    px(22, 19, "#fff7b2"); // 반짝이 스파클
+    px(27, 20, "#fff7b2");
   } else if (c.prop === "rose") {
     rect(23, 21, 3, 2, "#d9364e");
     px(24, 21, "#ff6b82");
@@ -666,7 +651,7 @@ async function aiRecommendAll(charKey) {
     `- eyeColor: dark | blue | red | green | gold | violet`,
     `- eyeMood: cool | sweet`,
     `- outfit: threepiece | suit | military | vest | coat | hoodie | cardigan`,
-    `- prop: none | whiskey | rose | glasses | cat | wolf | dog | skull | smoke`,
+    `- prop: none | gem | rose | glasses | cat | wolf | dog | skull | smoke`,
     "",
     "반드시 아래 JSON 형식만 출력하세요(코드블록 금지):",
     "{",
@@ -915,6 +900,16 @@ function injectMessageButtons() {
   });
 }
 
+function stripInfoBlocks(text) {
+  let out = String(text || "");
+  out = out.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "");
+  out = out.replace(/<(status|infoblock|info|hud|stats|ooc|think|thought)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  out = out.replace(/```(?:status|info|hud|yaml|json|markdown)?[\s\S]*?```/gi, "");
+  out = out.replace(/(?:^|\n)[┌╔╭][─═\s\S]*?[┘╝╯](?=\n|$)/g, "");
+  out = out.replace(/(?:^|\n)\[(?:Status|Info|Stats|System|상태창|정보)[^\]]*\][\s\S]*$/i, "");
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 async function openSaveScrapPopup(mesid, mesEl) {
   const charKey = getCurrentCharKey();
   if (!charKey || !chat[mesid]) {
@@ -924,13 +919,20 @@ async function openSaveScrapPopup(mesid, mesEl) {
 
   const msg = chat[mesid];
   const fullOriginal = String(msg.mes || "").trim();
+  const cleanOriginal = stripInfoBlocks(fullOriginal) || fullOriginal;
   const selectedText = (window.getSelection?.()?.toString() || "").trim();
-  const initialOriginal = selectedText && selectedText.length >= 2 ? selectedText : fullOriginal;
+  const initialOriginal = selectedText && selectedText.length >= 2 ? selectedText : cleanOriginal;
 
   let initialTranslated = "";
-  const domText = (mesEl?.querySelector(".mes_text")?.innerText || "").trim();
-  if (domText && domText !== fullOriginal && !selectedText) {
-    initialTranslated = domText;
+  if (mesEl && !selectedText) {
+    const clone = mesEl.querySelector(".mes_text")?.cloneNode(true);
+    if (clone) {
+      clone.querySelectorAll("details, .glm_info_block, pre, .status").forEach((el) => el.remove());
+      const domText = stripInfoBlocks(clone.innerText || "");
+      if (domText && domText !== cleanOriginal) {
+        initialTranslated = domText;
+      }
+    }
   }
 
   const store = loadStore();
@@ -943,11 +945,12 @@ async function openSaveScrapPopup(mesid, mesEl) {
   wrap.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
       <b>💌 ${escapeHtml(displayName)} — 순간 저장</b>
-      <span class="fsb_hint">${selectedText ? "드래그한 문장이 자동 선택됨" : "원하는 부분만 남기고 지워도 돼요"}</span>
+      <span class="fsb_hint">${selectedText ? "드래그한 문장이 자동 선택됨" : "인포블럭 자동 제외됨"}</span>
     </div>
 
     <div class="fsb_btn_row">
-      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pick_full">📄 전체 원문</button>
+      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pick_clean">✨ 본문만 (인포블럭 제외)</button>
+      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pick_full">📄 인포블럭 포함 전체</button>
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_pick_dlg">💬 대사만 추출</button>
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_trans_now">🌐 번역해서 담기</button>
     </div>
@@ -981,6 +984,10 @@ async function openSaveScrapPopup(mesid, mesEl) {
   origTa.value = initialOriginal;
   transTa.value = initialTranslated;
 
+  wrap.querySelector("#fsb_pick_clean").onclick = () => {
+    playSfx("blip");
+    origTa.value = cleanOriginal;
+  };
   wrap.querySelector("#fsb_pick_full").onclick = () => {
     playSfx("blip");
     origTa.value = fullOriginal;
@@ -1095,7 +1102,7 @@ function wrapCanvasText(ctx, text, maxWidth) {
   return lines;
 }
 
-async function downloadPhotocardPng(entry, scrap, themeName = "retro") {
+async function renderPhotocardCanvas(entry, scrap, themeName = "retro") {
   const themes = {
     retro: {
       bg: "#161122",
@@ -1317,6 +1324,12 @@ async function downloadPhotocardPng(entry, scrap, themeName = "retro") {
   ctx.textAlign = "right";
   ctx.fillText(th.isRetro ? "▶ SAVE · 픽셀 추억 보관함" : "💌 픽셀 추억 보관함", innerX + contentW, cy + ch - 26);
 
+  return canvas;
+}
+
+async function downloadPhotocardPng(entry, scrap, themeName = "retro") {
+  const canvas = await renderPhotocardCanvas(entry, scrap, themeName);
+  const displayName = getDisplayName(entry);
   canvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
@@ -1331,6 +1344,25 @@ async function downloadPhotocardPng(entry, scrap, themeName = "retro") {
     playSfx("save");
     toastr?.success?.("포토카드 이미지를 저장했어요!");
   }, "image/png");
+}
+
+async function previewPhotocardPng(entry, scrap, themeName = "retro") {
+  const canvas = await renderPhotocardCanvas(entry, scrap, themeName);
+  const dataUrl = canvas.toDataURL("image/png");
+  const box = document.createElement("div");
+  box.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:10px;";
+  box.innerHTML = `
+    <img src="${dataUrl}" style="max-width:100%;max-height:70vh;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,0.4);" />
+    <div style="font-size:0.85em;opacity:0.8;">실제로 저장될 포토카드 이미지 미리보기입니다.</div>
+  `;
+  const saveNow = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
+    okButton: "🖼️ 이대로 저장하기",
+    cancelButton: "닫기",
+    wide: true,
+  });
+  if (saveNow) {
+    await downloadPhotocardPng(entry, scrap, themeName);
+  }
 }
 
 /* ==================== 메인 모달 (인트로 게임 + 포토카드첩 + 도트·분위기 커스텀) ==================== */
@@ -1363,10 +1395,36 @@ async function openScrapbookModal(initialTab = "cards") {
 
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
   let activeTab = initialTab; // cards | custom | intro
-  let introStep = 1; // 1: 이름 | 2: 도트 캐릭터 | 3: 방 분위기 | 4: 완료
+  let introStep = 0; // 0: 타이틀 | 1: 이름 | 2: 도트 캐릭터 | 3: 방 분위기 | 4: 완료
   let activeTag = "전체";
   let searchQuery = "";
   let isFullscreen = false;
+  let twTimer = null;
+
+  function runTypewriter(el, text) {
+    if (twTimer) clearInterval(twTimer);
+    if (!el) return;
+    const chars = Array.from(text);
+    let idx = 0;
+    el.textContent = "";
+    twTimer = setInterval(() => {
+      if (!document.body.contains(el) || idx >= chars.length) {
+        clearInterval(twTimer);
+        twTimer = null;
+        return;
+      }
+      el.textContent += chars[idx];
+      if (idx % 3 === 0) playSfx("type");
+      idx += 1;
+    }, 22);
+    el.parentElement.onclick = () => {
+      if (twTimer) {
+        clearInterval(twTimer);
+        twTimer = null;
+        el.textContent = text;
+      }
+    };
+  }
 
   const modal = document.createElement("div");
   modal.className = "fsb_modal";
@@ -1583,7 +1641,7 @@ async function openScrapbookModal(initialTab = "cards") {
       btn.onclick = () => {
         playSfx("blip");
         activeTab = btn.getAttribute("data-tab");
-        if (activeTab === "intro") introStep = 1;
+        if (activeTab === "intro") introStep = 0;
         renderModal();
       };
     });
@@ -1601,31 +1659,59 @@ async function openScrapbookModal(initialTab = "cards") {
 
   function renderIntroStage(body, entry, visualUrl, isPixel) {
     const displayName = getDisplayName(entry);
+    const hearts = "♥".repeat(Math.min(4, introStep)) + "♡".repeat(Math.max(0, 4 - introStep));
     body.innerHTML = `<div class="fsb_vn_stage" id="fsb_vn_stage"></div>`;
     const stage = body.querySelector("#fsb_vn_stage");
+
+    if (introStep === 0) {
+      stage.innerHTML = `
+        <div class="fsb_vn_top">
+          <span class="fsb_vn_badge">TITLE · ${escapeHtml(entry.name)} ROUTE</span>
+          <span class="fsb_vn_hearts">${hearts}</span>
+        </div>
+        <div class="fsb_vn_title_screen">
+          <div class="fsb_vn_sprite_frame fsb_bounce">
+            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "🕹️"}
+          </div>
+          <div class="fsb_vn_title_logo">MEMORY SIMULATOR</div>
+          <div style="font-size:0.9em;opacity:0.86;">${escapeHtml(entry.name)}와의 소중한 순간을 기록하는 루트를 시작합니다.</div>
+          <button type="button" class="menu_button fsb_vn_choice_btn fsb_vn_press_start" id="fsb_s0_start" style="max-width:280px;justify-content:center !important;">▶ NEW GAME START</button>
+        </div>
+      `;
+      stage.querySelector("#fsb_s0_start").onclick = () => {
+        playSfx("save");
+        introStep = 1;
+        renderModal();
+      };
+      return;
+    }
 
     if (introStep === 1) {
       stage.innerHTML = `
         <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 1 / 3 · 새로운 루트</span>
-          <span>${escapeHtml(entry.name)}</span>
+          <span class="fsb_vn_badge">STEP 1 / 3 · 호칭 정하기</span>
+          <span class="fsb_vn_hearts">${hearts}</span>
         </div>
         <div class="fsb_vn_portrait_box">
-          <div class="fsb_vn_sprite_frame">
+          <div class="fsb_vn_sprite_frame fsb_bounce">
             ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "🕹️"}
           </div>
         </div>
         <div class="fsb_vn_dialogue">
-          <div class="fsb_vn_speaker">시스템</div>
-          <div><b>${escapeHtml(entry.name)}</b>님과의 새로운 추억 보관함이 열렸어요!<br/>앞으로 이 사람을 어떤 이름(호칭)으로 부르고 기억할까요?</div>
+          <div class="fsb_vn_speaker">${escapeHtml(entry.name)}</div>
+          <div id="fsb_tw_text"></div>
         </div>
         <div class="fsb_field">
           <input id="fsb_in_nick" class="text_pole" type="text" value="${escapeHtml(entry.nickname || "")}" placeholder="원래 이름(${escapeHtml(entry.name)})을 쓰려면 비워두셔도 돼요" />
         </div>
         <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s1_next">▶ 이 이름으로 계속하기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s1_next">▶ 이 이름으로 결정하기</button>
         </div>
       `;
+      runTypewriter(
+        stage.querySelector("#fsb_tw_text"),
+        `"...새로운 이야기가 시작됐군. 앞으로 나를 어떤 이름(호칭)으로 부를 건지 정해줘."`
+      );
       stage.querySelector("#fsb_s1_next").onclick = () => {
         playSfx("next");
         const st = loadStore();
@@ -1868,7 +1954,7 @@ async function openScrapbookModal(initialTab = "cards") {
               ${filtered
                 .map(
                   (sc) => `
-                  <div class="fsb_photocard" data-id="${escapeHtml(sc.id)}">
+                  <div class="fsb_photocard fsb_theme_${escapeHtml(s.cardTheme)}" data-id="${escapeHtml(sc.id)}">
                     <div class="fsb_card_top">
                       <div class="fsb_card_author">
                         ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : ""}
@@ -1888,6 +1974,7 @@ async function openScrapbookModal(initialTab = "cards") {
                     }
                     <div class="fsb_card_actions">
                       <div class="fsb_card_actions_left">
+                        <button type="button" class="menu_button fsb_mini_btn fsb_act_preview">👁️ 미리보기</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_png">🖼️ 이미지 저장</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_copy">📋 복사</button>
                       </div>
@@ -1925,12 +2012,18 @@ async function openScrapbookModal(initialTab = "cards") {
       playSfx("blip");
       s.cardTheme = e.target.value;
       saveSettingsDebounced();
+      renderModal();
     };
 
     body.querySelectorAll(".fsb_photocard").forEach((cardEl) => {
       const scId = cardEl.getAttribute("data-id");
       const sc = scraps.find((x) => x.id === scId);
       if (!sc) return;
+
+      cardEl.querySelector(".fsb_act_preview").onclick = () => {
+        playSfx("open");
+        previewPhotocardPng(entry, sc, s.cardTheme);
+      };
 
       cardEl.querySelector(".fsb_act_png").onclick = () => {
         downloadPhotocardPng(entry, sc, s.cardTheme);
