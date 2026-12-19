@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
   showFloatSelectionBtn: true,
   showMemoryWidget: true,
   sfxEnabled: true,
+  typingSfxMode: "note", // note | all | off
   profileId: "",
   povProfileId: "",
 };
@@ -112,8 +113,10 @@ function playSfx(type = "blip") {
       playNoise(0, 0.055, "bandpass", 2600, 1400, 1.4, 0.14);
       playSoftThump(260, 120, 0, 0.04, 0.045);
     } else if (type === "type") {
-      // 연필 사각거림
-      playNoise(0, 0.032, "bandpass", 2200 + Math.random() * 500, 1600, 1.8, 0.075);
+      // ASMR 키보드 타건음 (키캡 클릭 + 묵직한 타건감)
+      const jitter = 0.92 + Math.random() * 0.18;
+      playNoise(0, 0.026, "bandpass", 3100 * jitter, 1700 * jitter, 1.6, 0.14);
+      playSoftThump(215 * jitter, 95 * jitter, 0.002, 0.036, 0.075);
     } else if (type === "open") {
       // 두툼한 노트 표지 펼치는 소리 (스르륵-)
       playNoise(0, 0.18, "bandpass", 900, 2400, 0.9, 0.18);
@@ -339,6 +342,33 @@ async function fileToCleanDataUrl(file) {
   return c.toDataURL("image/jpeg", 0.86);
 }
 
+function pickImageFilesSafe({ multiple = false } = {}) {
+  return new Promise((resolve) => {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = "image/*";
+    if (multiple) inp.multiple = true;
+    inp.style.display = "none";
+    const cleanup = () => {
+      try { inp.remove(); } catch {}
+    };
+    inp.addEventListener("click", (e) => e.stopPropagation());
+    inp.addEventListener("cancel", (e) => {
+      e.stopPropagation();
+      cleanup();
+      resolve([]);
+    });
+    inp.addEventListener("change", (e) => {
+      e.stopPropagation();
+      const files = Array.from(inp.files || []);
+      cleanup();
+      resolve(files);
+    });
+    document.body.appendChild(inp);
+    inp.click();
+  });
+}
+
 function getCharacterVisualUrl(entry, charKey = "") {
   if (!entry) return "";
   const key = charKey || entry.avatar || "";
@@ -444,21 +474,19 @@ async function generateWhisperFromChat(charKey, prevWhispers = []) {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
-  const snippet = getRecentChatSnippet(6);
-  if (!snippet) return "";
+  const isCurrentRoom = charKey === getCurrentCharKey();
+  const snippet = isCurrentRoom ? getRecentChatSnippet(6) : "";
+  if (!snippet && !ch?.description && !ch?.personality) return "";
 
-  const itemsText = (entry.items || []).map((i) => `${i.name}(${i.desc || ""})`).join(", ");
   const scrapsText = (entry.scraps || []).slice(0, 2).map((s) => (s.translatedText || s.originalText || "").slice(0, 80)).join(" / ");
   const avoidText = prevWhispers.length ? `\n이미 나온 속마음(절대 겹치지 않게 다른 각도로 쓰세요): ${prevWhispers.slice(-4).join(" | ")}` : "";
 
   const prompt = [
-    `당신은 '${ch?.name || entry.name}'입니다. 아래 캐릭터 성격, 쌓인 서사, 그리고 지금 방금 오간 대화 상황에 완벽히 어우러지는 '현재 속마음' 1~2문장(50자 이내)을 캐릭터 말투 그대로 한국어로 적으세요.`,
-    `예: 싸우고 있다면 그만 싸우고 싶은데 말이 안 떨어진다거나, 일상 중 엉뚱하게 배고프다거나, 상대가 신경 쓰인다거나 등 캐붕 없이 자연스럽게.`,
+    `당신은 '${ch?.name || entry.name}'입니다. 아래 캐릭터 성격, 말투, 현재 상황에 완벽히 어우러지는 '현재 속마음' 1~2문장(50자 이내)을 캐릭터 성격 그대로 한국어로 적으세요.`,
     `캐릭터 설명: ${(ch?.description || "").slice(0, 600)}`,
     `성격: ${(ch?.personality || "").slice(0, 300)}`,
-    itemsText ? `함께한 물건: ${itemsText}` : "",
     scrapsText ? `쌓인 기억: ${scrapsText}` : "",
-    `방금 대화:\n${snippet}`,
+    snippet ? `방금 대화:\n${snippet}` : ch?.first_mes ? `첫 인사/상황:\n${stripInfoBlocks(ch.first_mes).slice(0, 300)}` : "",
     avoidText,
     "설명이나 따옴표 없이 속마음 1~2문장만 출력:",
   ]
@@ -540,7 +568,7 @@ async function replyMiniTalk(charKey, userText, talkHistory = []) {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
-  const snippet = getRecentChatSnippet(6);
+  const snippet = charKey === getCurrentCharKey() ? getRecentChatSnippet(6) : "";
 
   const sys = [
     `당신은 '${ch?.name || entry.name}'입니다. 본편 RP가 진행되는 바로 지금 순간, 유저가 짧게 건넨 한마디에 1~2문장(60자 이내)으로 짧고 자연스럽게 대답하세요.`,
@@ -622,12 +650,12 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
-  const snippet = getRecentChatSnippet(8);
+  const snippet = charKey === getCurrentCharKey() ? getRecentChatSnippet(8) : "";
   const scrapsPreview = (entry.scraps || [])
     .slice(0, 3)
     .map((s) => (s.translatedText || s.originalText || "").slice(0, 120))
     .join(" / ");
-  const itemsPreview = (entry.items || []).map((i) => `${i.emoji}${i.name}`).join(", ");
+  const itemsPreview = "";
   const intimacy = `누적 대화 ${entry.totalTurnsSeen}턴, 간직한 순간 ${entry.scraps.length}개`;
 
   const roleDesc =
@@ -2841,10 +2869,7 @@ async function openScrapbookModal(initialTab = "cards") {
           </div>
         </div>
         <div class="fsb_vn_choices">
-          <label class="menu_button fsb_vn_choice_btn" style="cursor:pointer;">
-            ▶ 📁 내 앨범에서 사진 추가하기
-            <input id="fsb_s2_upload" type="file" accept="image/*" style="display:none;" />
-          </label>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_upload">▶ 📁 내 앨범에서 사진 추가하기</button>
           <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_finish" style="border-color: rgba(255,140,185,0.85) !important;">▶ 💌 정실노트 시작하기!</button>
         </div>
       `;
@@ -2860,10 +2885,11 @@ async function openScrapbookModal(initialTab = "cards") {
         };
       });
 
-      stage.querySelector("#fsb_s2_upload").onchange = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+      stage.querySelector("#fsb_s2_upload").onclick = async () => {
         playSfx("blip");
+        const files = await pickImageFilesSafe({ multiple: false });
+        const file = files[0];
+        if (!file) return;
         try {
           const dataUrl = await fileToCleanDataUrl(file);
           const saved = await addGalleryPhoto(selectedKey, dataUrl);
@@ -3018,10 +3044,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
 
         <div class="fsb_btn_row" style="justify-content:center;">
-          <label class="menu_button fsb_mini_btn" style="cursor:pointer;">
-            ➕ 사진 추가
-            <input id="fsb_p_upload" type="file" accept="image/*" multiple style="display:none;" />
-          </label>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_p_upload">➕ 사진 추가</button>
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_p_default">📷 기본 프사</button>
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_gal_toggle">${galleryGridOpen ? "▲ 썸네일 접기" : `🗂️ 썸네일 (${photos.length})`}</button>
         </div>
@@ -3123,8 +3146,9 @@ async function openScrapbookModal(initialTab = "cards") {
       };
     });
 
-    body.querySelector("#fsb_p_upload").onchange = async (e) => {
-      const files = Array.from(e.target.files || []);
+    body.querySelector("#fsb_p_upload").onclick = async () => {
+      playSfx("blip");
+      const files = await pickImageFilesSafe({ multiple: true });
       if (!files.length) return;
       try {
         let lastSaved = null;
@@ -3243,6 +3267,7 @@ function initSettingsPanel() {
   const floatChk = document.getElementById("fsb_show_float_btn");
   const widChk = document.getElementById("fsb_show_widget");
   const sfxChk = document.getElementById("fsb_sfx_enabled");
+  const typeSel = document.getElementById("fsb_typing_sfx_mode");
   const profSel = document.getElementById("fsb_profile_select");
   const openBtn = document.getElementById("fsb_open_main_btn");
   const updBtn = document.getElementById("fsb_update_btn");
@@ -3286,6 +3311,14 @@ function initSettingsPanel() {
       s.sfxEnabled = sfxChk.checked;
       saveSettingsDebounced();
       if (s.sfxEnabled) playSfx("blip");
+    };
+  }
+  if (typeSel) {
+    typeSel.value = s.typingSfxMode || "note";
+    typeSel.onchange = () => {
+      s.typingSfxMode = typeSel.value;
+      saveSettingsDebounced();
+      if (s.typingSfxMode !== "off") playSfx("type");
     };
   }
   if (profSel) {
@@ -3420,5 +3453,29 @@ jQuery(async () => {
       injectMessageButtons();
     });
     chatObserver.observe(chatEl, { childList: true });
+  }
+
+  if (!window.__fsbTypingSfxBound) {
+    window.__fsbTypingSfxBound = true;
+    let lastTypeSfxTs = 0;
+    document.addEventListener(
+      "input",
+      (e) => {
+        const s = getSettings();
+        const mode = s.typingSfxMode || "note";
+        if (!s.sfxEnabled || mode === "off") return;
+        const t = e.target;
+        if (!t || (t.tagName !== "INPUT" && t.tagName !== "TEXTAREA")) return;
+        const inNote = Boolean(t.closest(".fsb_modal_root, .fsb_save_popup, .fsb_pov_popup, #fsb_inline_talk_panel"));
+        const inMain = t.id === "send_textarea";
+        if (mode === "note" && !inNote) return;
+        if (mode === "all" && !inNote && !inMain) return;
+        const now = Date.now();
+        if (now - lastTypeSfxTs < 45) return;
+        lastTypeSfxTs = now;
+        playSfx("type");
+      },
+      { passive: true }
+    );
   }
 });
