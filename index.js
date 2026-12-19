@@ -1332,6 +1332,29 @@ function isMessageScraped(entry, mesText) {
   });
 }
 
+let lastChatSelection = { text: "", mesid: null, ts: 0 };
+
+function captureChatSelection() {
+  try {
+    const sel = window.getSelection?.();
+    const txt = (sel?.toString() || "").trim();
+    if (!txt || txt.length < 2) return;
+    const anchorNode = sel?.anchorNode;
+    const el = anchorNode?.nodeType === 3 ? anchorNode.parentElement : anchorNode;
+    const mesNode = el?.closest?.("#chat .mes");
+    if (!mesNode) return;
+    const mesid = Number(mesNode.getAttribute("mesid"));
+    if (!Number.isNaN(mesid)) {
+      lastChatSelection = { text: txt, mesid, ts: Date.now() };
+    }
+  } catch {}
+}
+
+if (typeof document !== "undefined" && !window.__fsbSelectionListenerBound) {
+  window.__fsbSelectionListenerBound = true;
+  document.addEventListener("selectionchange", captureChatSelection);
+}
+
 function injectMessageButtons() {
   const s = getSettings();
   const chatEl = document.getElementById("chat");
@@ -1359,6 +1382,7 @@ function injectMessageButtons() {
       btn.className = "mes_button fsb_scrap_btn";
       btn.textContent = "💌";
       btn.title = "추억 보관함에 저장";
+      btn.addEventListener("pointerdown", () => captureChatSelection());
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         playSfx("open");
@@ -1480,14 +1504,16 @@ async function openPovMirrorPopup(mesid, btnEl) {
 
 function stripInfoBlocks(text) {
   let out = String(text || "");
+  out = out.replace(/<!--[\s\S]*?-->/g, "");
   out = out.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
   out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
   out = out.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "");
-  out = out.replace(/<(status|infoblock|info|hud|stats|ooc|think|thought)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  out = out.replace(/<([a-z0-9_-]*(?:info|status|stat|hud|thought|inner|scene|ooc|think)[a-z0-9_-]*)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  out = out.replace(/<\/?(?:small|inner_info|scene_info|status|infoblock|info|hud|stats|ooc|think|thought)\b[^>]*>/gi, "");
   out = out.replace(/```(?:status|info|hud|css|html|yaml|json|markdown)?[\s\S]*?```/gi, "");
   out = out.replace(/(?:^|\n)[┌╔╭][─═\s\S]*?[┘╝╯](?=\n|$)/g, "");
-  out = out.replace(/(?:^|\n)\s*[❖◈◆■▶]\s*(?:I\s*N\s*N\s*E\s*R|S\s*T\s*A\s*T\s*U\s*S|I\s*N\s*F\s*O|내면|속마음|상태|정보)[\s\S]*$/i, "");
-  out = out.replace(/(?:^|\n)\[(?:Status|Info|Stats|System|상태창|정보)[^\]]*\][\s\S]*$/i, "");
+  out = out.replace(/(?:^|\n)\s*[❖◈◆■▶]\s*(?:I\s*N\s*N\s*E\s*R|S\s*C\s*E\s*N\s*E|S\s*T\s*A\s*T\s*U\s*S|I\s*N\s*F\s*O|내면|속마음|상태|정보)[\s\S]*$/i, "");
+  out = out.replace(/(?:^|\n)\[(?:Status|Info|Stats|System|Inner|Scene|상태창|정보)[^\]]*\][\s\S]*$/i, "");
   return out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -1501,14 +1527,19 @@ async function openSaveScrapPopup(mesid, mesEl) {
   const msg = chat[mesid];
   const fullOriginal = String(msg.mes || "").trim();
   const cleanOriginal = stripInfoBlocks(fullOriginal) || fullOriginal;
-  const selectedText = (window.getSelection?.()?.toString() || "").trim();
-  const initialOriginal = selectedText && selectedText.length >= 2 ? selectedText : cleanOriginal;
+  const liveSel = (window.getSelection?.()?.toString() || "").trim();
+  const cachedSel =
+    lastChatSelection.mesid === mesid && Date.now() - lastChatSelection.ts < 15000
+      ? lastChatSelection.text
+      : "";
+  const selectedText = liveSel.length >= 2 ? liveSel : cachedSel;
+  const initialOriginal = selectedText || cleanOriginal;
 
   let initialTranslated = "";
   if (mesEl && !selectedText) {
     const clone = mesEl.querySelector(".mes_text")?.cloneNode(true);
     if (clone) {
-      clone.querySelectorAll('style, script, details, .glm_info_block, pre, .status, [class*="info"], [class*="status"]').forEach((el) => el.remove());
+      clone.querySelectorAll('style, script, details, .glm_info_block, pre, .status, [class*="info" i], [class*="status" i], [class*="inner" i], [class*="scene" i], [class*="hud" i]').forEach((el) => el.remove());
       const domText = stripInfoBlocks(clone.innerText || "");
       if (domText && domText !== cleanOriginal) {
         initialTranslated = domText;
@@ -1530,11 +1561,14 @@ async function openSaveScrapPopup(mesid, mesEl) {
     </div>
 
     <div class="fsb_btn_row">
-      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pick_clean">✨ 본문만 (인포블럭 제외)</button>
-      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pick_full">📄 인포블럭 포함 전체</button>
-      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pick_dlg">💬 대사만 추출</button>
+      <button type="button" class="menu_button fsb_mini_btn fsb_pick_btn ${selectedText ? "" : "active"}" id="fsb_pick_clean">✨ 본문만 (인포블럭 제외)</button>
+      <button type="button" class="menu_button fsb_mini_btn fsb_pick_btn" id="fsb_pick_full">📄 인포블럭 포함 전체</button>
+      <button type="button" class="menu_button fsb_mini_btn fsb_pick_btn" id="fsb_pick_dlg">💬 대사만 추출</button>
+      <button type="button" class="menu_button fsb_mini_btn fsb_pick_btn" id="fsb_pick_para">✂️ 문단 골라 담기</button>
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_trans_now">🌐 번역해서 담기</button>
     </div>
+
+    <div class="fsb_para_picker" id="fsb_para_picker" style="display:none;"></div>
 
     <div class="fsb_field">
       <label for="fsb_save_orig">원문 / 간직할 문장</label>
@@ -1562,25 +1596,86 @@ async function openSaveScrapPopup(mesid, mesEl) {
 
   const origTa = wrap.querySelector("#fsb_save_orig");
   const transTa = wrap.querySelector("#fsb_save_trans");
+  const paraPicker = wrap.querySelector("#fsb_para_picker");
   origTa.value = initialOriginal;
   transTa.value = initialTranslated;
 
+  const setActivePickBtn = (activeId) => {
+    wrap.querySelectorAll(".fsb_pick_btn").forEach((b) => {
+      b.classList.toggle("active", b.id === activeId);
+    });
+  };
+
   wrap.querySelector("#fsb_pick_clean").onclick = () => {
     playSfx("blip");
+    setActivePickBtn("fsb_pick_clean");
+    if (paraPicker) paraPicker.style.display = "none";
     origTa.value = cleanOriginal;
   };
   wrap.querySelector("#fsb_pick_full").onclick = () => {
     playSfx("blip");
+    setActivePickBtn("fsb_pick_full");
+    if (paraPicker) paraPicker.style.display = "none";
     origTa.value = fullOriginal;
   };
   wrap.querySelector("#fsb_pick_dlg").onclick = () => {
     playSfx("blip");
-    const dlg = extractDialoguesOnly(origTa.value || fullOriginal);
+    const dlg = extractDialoguesOnly(cleanOriginal || fullOriginal);
     if (!dlg) {
       toastr?.info?.("따옴표로 묶인 대사를 찾지 못했어요.");
       return;
     }
+    setActivePickBtn("fsb_pick_dlg");
+    if (paraPicker) paraPicker.style.display = "none";
     origTa.value = dlg;
+  };
+  wrap.querySelector("#fsb_pick_para").onclick = () => {
+    playSfx("blip");
+    const isOpen = paraPicker.style.display !== "none";
+    if (isOpen) {
+      paraPicker.style.display = "none";
+      return;
+    }
+    setActivePickBtn("fsb_pick_para");
+    const paras = cleanOriginal
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (!paras.length) {
+      toastr?.info?.("나눌 수 있는 문단이 없어요.");
+      return;
+    }
+    const chosen = new Set();
+    paraPicker.innerHTML = `
+      <div class="fsb_hint" style="margin-bottom:4px;">원하는 문단만 터치해서 골라 담으세요 (다시 누르면 해제)</div>
+      ${paras
+        .map(
+          (p, i) => `
+          <div class="fsb_para_item" data-idx="${i}">
+            <span class="fsb_para_check">☐</span>
+            <span class="fsb_para_text">${escapeHtml(p)}</span>
+          </div>`
+        )
+        .join("")}
+    `;
+    paraPicker.querySelectorAll(".fsb_para_item").forEach((item) => {
+      item.onclick = () => {
+        playSfx("blip");
+        const idx = Number(item.getAttribute("data-idx"));
+        if (chosen.has(idx)) {
+          chosen.delete(idx);
+          item.classList.remove("active");
+          item.querySelector(".fsb_para_check").textContent = "☐";
+        } else {
+          chosen.add(idx);
+          item.classList.add("active");
+          item.querySelector(".fsb_para_check").textContent = "☑";
+        }
+        const picked = paras.filter((_, i) => chosen.has(i)).join("\n\n");
+        origTa.value = picked || cleanOriginal;
+      };
+    });
+    paraPicker.style.display = "flex";
   };
   wrap.querySelector("#fsb_trans_now").onclick = async (e) => {
     playSfx("blip");
