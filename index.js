@@ -1648,7 +1648,7 @@ if (typeof document !== "undefined" && !window.__fsbSelectionListenerBound) {
   let outDownY = 0;
   let outCandidate = false;
   document.addEventListener("pointerdown", (e) => {
-    if (widgetCollapsed) {
+    if (widgetCollapsed || (!inlineTalkOpen && !waitPanelOpen)) {
       outCandidate = false;
       return;
     }
@@ -1665,14 +1665,13 @@ if (typeof document !== "undefined" && !window.__fsbSelectionListenerBound) {
     setTimeout(captureChatSelection, 30);
     if (!outCandidate || widgetCollapsed) return;
     outCandidate = false;
+    if (!inlineTalkOpen && !waitPanelOpen) return;
     if (Math.abs(e.clientX - outDownX) > 10 || Math.abs(e.clientY - outDownY) > 10) return;
     const selTxt = (window.getSelection?.()?.toString() || "").trim();
     if (selTxt.length > 0) return;
-    widgetCollapsed = true;
     inlineTalkOpen = false;
     waitPanelOpen = false;
-    saveBookmarkState();
-    playSfx("flip");
+    playSfx("blip");
     renderMemoryWidget();
   });
 }
