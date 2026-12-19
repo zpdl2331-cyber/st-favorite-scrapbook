@@ -493,36 +493,43 @@ function renderChibiToDataUrl(cfg = {}, mood = "normal") {
     px(19, 10, hair.shade);
   }
 
-  // 콜옵 고스트 스타일: 머리 전체 + 목까지 덮는 풀 발라클라바 해골 마스크!
+  // 콜옵 고스트 스타일: 모자/고글 + 자연스러운 눈 + 깔끔한 하관 해골 마스크!
   if (c.prop === "skull") {
-    // 머리~목 전체 검은 발라클라바 후드
-    rect(9, 4, 14, 14, "#1c1d24");
-    rect(10, 3, 12, 2, "#1c1d24");
-    rect(13, 18, 6, 2, "#181920"); // 목까지 덮기
-    // 전술 헤드셋/고글 밴드 음영
-    rect(9, 6, 14, 1, "#2f323d");
-    rect(8, 9, 1, 5, "#2b2e38"); // 좌측 헤드셋 이어컵
-    rect(23, 9, 1, 5, "#2b2e38"); // 우측 헤드셋 이어컵
-    // 눈구멍 & 눈빛
-    rect(11, 10, 3, 3, "#0d0d12");
-    rect(18, 10, 3, 3, "#0d0d12");
+    // 어두운 네이비/차콜 발라클라바 후드 (완전 시커멓지 않게 입체감)
+    rect(9, 4, 14, 14, "#252834");
+    rect(10, 3, 12, 2, "#2c303e");
+    rect(13, 18, 6, 2, "#1f212b");
+    // 이마에 전술 고글 (시커먼 대머리 느낌 제거!)
+    rect(9, 5, 14, 3, "#3b404e");
+    rect(10, 5, 5, 3, "#4e5d73"); // 왼쪽 고글 렌즈
+    rect(17, 5, 5, 3, "#4e5d73"); // 오른쪽 고글 렌즈
+    px(11, 5, "#8ab4e8"); // 고글 반사광
+    px(18, 5, "#8ab4e8");
+    // 헤드셋 이어컵
+    rect(8, 9, 1, 5, "#363a47");
+    rect(23, 9, 1, 5, "#363a47");
+    // 눈 주변: 자연스러운 아이블랙 + 또렷한 눈매 (공포 눈알 느낌 제거!)
+    rect(10, 9, 12, 4, "#222530");
+    rect(11, 10, 3, 2, skin.shade); // 살짝 드러난 눈가 피부
+    rect(18, 10, 3, 2, skin.shade);
+    rect(11, 10, 3, 1, "#161820"); // 짙은 눈썹/음영
+    rect(18, 10, 3, 1, "#161820");
     px(12, 11, eye.color);
     px(13, 11, "#ffffff");
     px(19, 11, eye.color);
     px(18, 11, "#ffffff");
-    // 하얀 해골 페이스 플레이트 (광대·코·턱)
-    rect(11, 13, 10, 4, "#ececf2");
-    rect(12, 17, 8, 1, "#d5d6e0");
-    px(15, 13, "#1c1d24"); // 콧구멍
-    px(16, 13, "#1c1d24");
-    px(15, 14, "#1c1d24");
-    px(16, 14, "#1c1d24");
-    // 이빨 라인
-    px(12, 16, "#1c1d24");
-    px(14, 16, "#1c1d24");
-    px(16, 16, "#1c1d24");
-    px(18, 16, "#1c1d24");
-    px(20, 16, "#1c1d24");
+    // 깔끔한 하관 해골 페이스 (삐에로 이빨 점 대신 세련된 둥근 턱선 + 코)
+    rect(11, 13, 10, 4, "#e8e9f0");
+    rect(12, 17, 8, 1, "#cfd2de");
+    px(11, 13, "#252834"); // 광대 곡선
+    px(20, 13, "#252834");
+    px(15, 13, "#252834"); // 작은 콧망울
+    px(16, 13, "#252834");
+    // 은은한 회색 입선 3개 (무섭지 않게!)
+    px(13, 15, "#b0b4c4");
+    px(15, 15, "#b0b4c4");
+    px(17, 15, "#b0b4c4");
+    px(19, 15, "#b0b4c4");
   }
 
   // 6. 소품·귀
@@ -788,19 +795,32 @@ async function generateItemFromChat(charKey) {
   return JSON.parse(m[0]);
 }
 
-async function generateWhisperFromChat(charKey) {
+async function generateWhisperFromChat(charKey, prevWhispers = []) {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
-  const snippet = getRecentChatSnippet(3);
+  const snippet = getRecentChatSnippet(6);
   if (!snippet) return "";
 
-  const prompt = [
-    `당신은 '${entry.name}'입니다. 방금 끝난 대화 직후, 겉으로 내색하지 않은 속마음 혼잣말을 캐릭터 말투 그대로 한국어 1문장(35자 이내)으로만 적으세요.`,
-    `최근 대화:\n${snippet}`,
-    "설명이나 따옴표 없이 속마음 1문장만 출력:",
-  ].join("\n");
+  const itemsText = (entry.items || []).map((i) => `${i.name}(${i.desc || ""})`).join(", ");
+  const scrapsText = (entry.scraps || []).slice(0, 2).map((s) => (s.translatedText || s.originalText || "").slice(0, 80)).join(" / ");
+  const avoidText = prevWhispers.length ? `\n이미 나온 속마음(절대 겹치지 않게 다른 각도로 쓰세요): ${prevWhispers.slice(-4).join(" | ")}` : "";
 
-  const raw = await callProfileAI([{ role: "user", content: prompt }], 120);
+  const prompt = [
+    `당신은 '${ch?.name || entry.name}'입니다. 아래 캐릭터 성격, 쌓인 서사, 그리고 지금 방금 오간 대화 상황에 완벽히 어우러지는 '현재 속마음' 1~2문장(50자 이내)을 캐릭터 말투 그대로 한국어로 적으세요.`,
+    `예: 싸우고 있다면 그만 싸우고 싶은데 말이 안 떨어진다거나, 일상 중 엉뚱하게 배고프다거나, 상대가 신경 쓰인다거나 등 캐붕 없이 자연스럽게.`,
+    `캐릭터 설명: ${(ch?.description || "").slice(0, 600)}`,
+    `성격: ${(ch?.personality || "").slice(0, 300)}`,
+    itemsText ? `함께한 물건: ${itemsText}` : "",
+    scrapsText ? `쌓인 기억: ${scrapsText}` : "",
+    `방금 대화:\n${snippet}`,
+    avoidText,
+    "설명이나 따옴표 없이 속마음 1~2문장만 출력:",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 140);
   return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
 }
 
@@ -1829,9 +1849,10 @@ async function openScrapbookModal(initialTab = "cards") {
     const latestStore = loadStore();
     const entry = getCharEntry(latestStore, selectedKey);
     const displayName = getDisplayName(entry);
-    const visualUrl = getCharacterVisualUrl(entry);
+    const visualUrl = getCharacterVisualUrl(entry, true);
     const isPixel = entry.pixelMode !== "default";
     const scraps = entry.scraps || [];
+    if (!Array.isArray(modal._whisperHistory)) modal._whisperHistory = [];
 
     const allTags = new Set(["전체"]);
     scraps.forEach((sc) => (sc.tags || []).forEach((t) => allTags.add(t)));
@@ -1876,6 +1897,11 @@ async function openScrapbookModal(initialTab = "cards") {
             ${isFullscreen ? "✕ 축소" : "⛶ 크게 보기"}
           </button>
         </div>
+      </div>
+
+      <div class="fsb_whisper_bubble" id="fsb_modal_whisper">
+        <span id="fsb_modal_whisper_txt">${entry.lastWhisper ? `💬 “${escapeHtml(entry.lastWhisper)}”` : `👆 왼쪽 <b>${escapeHtml(displayName)}</b> 캐릭터를 콕 누르면 지금 상황의 속마음을 들을 수 있어요!`}</span>
+        <button type="button" class="menu_button fsb_mini_btn" id="fsb_modal_whisper_btn">💬 속마음</button>
       </div>
 
       <div class="fsb_tabs">
@@ -1928,6 +1954,41 @@ async function openScrapbookModal(initialTab = "cards") {
       toastr?.success?.("초기화 완료! 처음부터 루트를 시작할 수 있어요.");
       renderModal();
     };
+
+    const triggerWhisper = async () => {
+      playSfx("blip");
+      const txtEl = modal.querySelector("#fsb_modal_whisper_txt");
+      const btnEl = modal.querySelector("#fsb_modal_whisper_btn");
+      if (txtEl) txtEl.textContent = "💭 지금 속마음을 읽는 중...";
+      if (btnEl) btnEl.disabled = true;
+      try {
+        const w = await generateWhisperFromChat(selectedKey, modal._whisperHistory);
+        if (w) {
+          modal._whisperHistory.push(w);
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          en.lastWhisper = w;
+          saveStore(st);
+          playSfx("next");
+          if (txtEl) txtEl.innerHTML = `💬 “${escapeHtml(w)}”`;
+          renderMemoryWidget();
+        } else if (txtEl) {
+          txtEl.textContent = "아직 대화가 없어 속마음을 읽을 수 없어요.";
+        }
+      } catch (err) {
+        if (txtEl) txtEl.textContent = err?.message || "속마음을 불러오지 못했습니다.";
+      } finally {
+        if (btnEl) btnEl.disabled = false;
+      }
+    };
+
+    const avatarEl = modal.querySelector(".fsb_char_avatar");
+    if (avatarEl) {
+      avatarEl.title = "클릭하면 지금 상황의 속마음을 들을 수 있어요!";
+      avatarEl.onclick = triggerWhisper;
+    }
+    const wBtnEl = modal.querySelector("#fsb_modal_whisper_btn");
+    if (wBtnEl) wBtnEl.onclick = triggerWhisper;
 
     modal.querySelector("#fsb_toggle_fs").onclick = () => {
       playSfx("blip");

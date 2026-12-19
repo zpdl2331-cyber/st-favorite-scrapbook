@@ -387,6 +387,24 @@ dialog:has(.fsb_fullscreen) {
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
   background: rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.fsb_char_avatar:hover {
+  transform: scale(1.07);
+}
+.fsb_whisper_bubble {
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 145, 190, 0.14);
+  border: 1px solid rgba(255, 155, 197, 0.5);
+  font-size: 0.88em;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .fsb_header_meta {
   display: flex;
