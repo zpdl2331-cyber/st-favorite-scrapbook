@@ -31,7 +31,19 @@ let widgetHiddenSession = false;
 let currentQuoteIndex = 0;
 let chatObserver = null;
 let audioCtx = null;
-let cachedNoiseBuffer = null;
+const SFX_BASE_URL = new URL("./sounds/", import.meta.url).href;
+const SFX_MAP = {
+  blip: "blip.mp3",
+  type: "type.mp3",
+  open: "open.mp3",
+  flip: "flip.mp3",
+  next: "flip.mp3",
+  save: "save.mp3",
+  fanfare: "save.mp3",
+};
+const sfxSampleCache = new Map(); // filename -> { buffer, startSec, durSec, gainVal }
+const sfxLoadingMap = new Map();
+let sfxPreloadedAll = false;
 
 function getSettings() {
   if (!extension_settings[MODULE_NAME]) {
@@ -44,24 +56,75 @@ function getSettings() {
   return s;
 }
 
-function getNoiseBuffer(ctx) {
-  if (cachedNoiseBuffer && cachedNoiseBuffer.sampleRate === ctx.sampleRate) {
-    return cachedNoiseBuffer;
+function analyzeAudioSample(buffer, fileName) {
+  const data = buffer.getChannelData(0);
+  const sr = buffer.sampleRate;
+  let firstIdx = -1;
+  let lastIdx = data.length - 1;
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const a = Math.abs(data[i]);
+    if (a > peak) peak = a;
+    if (firstIdx < 0 && a > 0.012) firstIdx = i;
+    if (a > 0.008) lastIdx = i;
   }
-  const len = Math.floor(ctx.sampleRate * 1.2);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  let prev = 0;
-  for (let i = 0; i < len; i++) {
-    const white = Math.random() * 2 - 1;
-    // 선명한 종이/연필 마찰 질감 (풀 스케일 + 미세 결)
-    const high = (white - prev * 0.55) * 0.75;
-    prev = white;
-    const grain = 0.65 + 0.35 * Math.sin(i * 0.09) * Math.cos(i * 0.023);
-    data[i] = Math.max(-1, Math.min(1, high * grain * 1.35));
+  if (firstIdx < 0) firstIdx = 0;
+  const startSec = Math.max(0, firstIdx / sr - 0.005);
+  const endSec = Math.min(buffer.duration, lastIdx / sr + 0.035);
+  const durSec = Math.max(0.05, endSec - startSec);
+
+  // 활성 구간 RMS 계산 후 파일별 볼륨 편차 자동 평준화
+  let sumSq = 0;
+  const count = Math.max(1, lastIdx - firstIdx);
+  for (let i = firstIdx; i <= lastIdx; i++) {
+    sumSq += data[i] * data[i];
   }
-  cachedNoiseBuffer = buf;
-  return buf;
+  const rms = Math.sqrt(sumSq / count) || 0.05;
+  const targetRms = fileName === "type.mp3" ? 0.13 : 0.16;
+  const maxSafeGain = peak > 0 ? 0.88 / peak : 1.0;
+  const gainVal = Math.min(maxSafeGain, Math.max(0.25, targetRms / rms));
+
+  return { buffer, startSec, durSec, gainVal };
+}
+
+async function loadSfxSample(fileName) {
+  if (sfxSampleCache.has(fileName)) return sfxSampleCache.get(fileName);
+  if (sfxLoadingMap.has(fileName)) return sfxLoadingMap.get(fileName);
+
+  const p = (async () => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
+      const res = await fetch(`${SFX_BASE_URL}${fileName}`);
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(arr);
+      const analyzed = analyzeAudioSample(decoded, fileName);
+      sfxSampleCache.set(fileName, analyzed);
+      return analyzed;
+    } catch {
+      return null;
+    } finally {
+      sfxLoadingMap.delete(fileName);
+    }
+  })();
+  sfxLoadingMap.set(fileName, p);
+  return p;
+}
+
+function playDecodedSample(sample, fileName) {
+  if (!sample || !audioCtx) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = sample.buffer;
+  if (fileName === "type.mp3") {
+    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+  }
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(sample.gainVal, audioCtx.currentTime);
+  src.connect(gain);
+  gain.connect(audioCtx.destination);
+  src.start(0, sample.startSec, sample.durSec);
 }
 
 function playSfx(type = "blip") {
@@ -73,59 +136,19 @@ function playSfx(type = "blip") {
     if (!audioCtx) audioCtx = new AC();
     if (audioCtx.state === "suspended") audioCtx.resume();
 
-    const now = audioCtx.currentTime;
-    const noiseBuf = getNoiseBuffer(audioCtx);
+    if (!sfxPreloadedAll) {
+      sfxPreloadedAll = true;
+      Object.values(SFX_MAP).forEach((fn) => loadSfxSample(fn));
+    }
 
-    const master = audioCtx.createGain();
-    master.gain.setValueAtTime(1.65, now);
-    master.connect(audioCtx.destination);
-
-    const playFriction = (startOffset, dur, filterType, freqStart, freqEnd, q, peakVol, attackRatio = 0.2) => {
-      const src = audioCtx.createBufferSource();
-      src.buffer = noiseBuf;
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = filterType;
-      filter.Q.setValueAtTime(q, now + startOffset);
-      filter.frequency.setValueAtTime(freqStart, now + startOffset);
-      if (freqEnd && freqEnd !== freqStart) {
-        filter.frequency.exponentialRampToValueAtTime(freqEnd, now + startOffset + dur);
-      }
-      const gain = audioCtx.createGain();
-      const atk = Math.max(0.004, dur * attackRatio);
-      gain.gain.setValueAtTime(0.001, now + startOffset);
-      gain.gain.linearRampToValueAtTime(peakVol, now + startOffset + atk);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(master);
-      src.start(now + startOffset, Math.random() * 0.5, dur + 0.04);
-    };
-
-    if (type === "blip") {
-      // 따뜻하고 부드러운 사각- 펜 터치
-      playFriction(0, 0.085, "bandpass", 1200, 1900, 1.1, 0.45, 0.28);
-    } else if (type === "type") {
-      // 조약돌/보글보글 크리미 키보드 (고음 날카로움 제거, 묵직한 중저음 공명)
-      const jitter = 0.92 + Math.random() * 0.16;
-      playFriction(0, 0.036, "bandpass", 290 * jitter, 155 * jitter, 2.6, 0.85, 0.18);
-      playFriction(0.002, 0.022, "lowpass", 820 * jitter, 380 * jitter, 0.7, 0.42, 0.15);
-    } else if (type === "open") {
-      // 부드럽고 묵직한 두꺼운 책 스르륵 넘기기
-      for (let i = 0; i < 6; i++) {
-        const t = i * 0.042;
-        const f = 700 + i * 160;
-        playFriction(t, 0.085, "bandpass", f, f * 1.25, 0.95, 0.4 + i * 0.03, 0.3);
-      }
-      playFriction(0.24, 0.18, "bandpass", 1100, 680, 0.85, 0.36, 0.25);
-    } else if (type === "flip" || type === "next") {
-      // 귀에 착 감기는 부드러운 종이 팔락 소리
-      playFriction(0, 0.13, "bandpass", 950, 1950, 0.9, 0.46, 0.28);
-      playFriction(0.08, 0.17, "bandpass", 1550, 780, 1.0, 0.44, 0.24);
-    } else if (type === "save" || type === "fanfare") {
-      // 사각사각 두 번 적고 부드럽게 노트 덮기
-      playFriction(0, 0.11, "bandpass", 1300, 2100, 1.2, 0.48, 0.25);
-      playFriction(0.12, 0.12, "bandpass", 1500, 2300, 1.2, 0.5, 0.25);
-      playFriction(0.25, 0.17, "bandpass", 1100, 700, 0.9, 0.4, 0.25);
+    const fileName = SFX_MAP[type] || SFX_MAP.blip;
+    const cached = sfxSampleCache.get(fileName);
+    if (cached) {
+      playDecodedSample(cached, fileName);
+    } else {
+      loadSfxSample(fileName).then((sample) => {
+        if (sample) playDecodedSample(sample, fileName);
+      });
     }
   } catch {}
 }
