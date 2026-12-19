@@ -216,10 +216,7 @@ function getCharEntry(store, charKey) {
       whisperAuto: false,
       lastMilestoneAwarded: 0,
       pendingNotice: "",
-      achievements: [],
-      tarotCount: 0,
-      quizWins: 0,
-      activeBadge: "",
+      talkHistory: [],
     };
   }
   const entry = store.chars[charKey];
@@ -227,7 +224,7 @@ function getCharEntry(store, charKey) {
   if (!Array.isArray(entry.items)) entry.items = [];
   if (!Array.isArray(entry.capsules)) entry.capsules = [];
   if (!Array.isArray(entry.diaries)) entry.diaries = [];
-  if (!Array.isArray(entry.achievements)) entry.achievements = [];
+  if (!Array.isArray(entry.talkHistory)) entry.talkHistory = [];
   if (!Array.isArray(entry.genMessages)) entry.genMessages = [];
   if (entry.customEnabled === undefined) entry.customEnabled = true;
   if (!entry.chibiConfig) entry.chibiConfig = { ...DEFAULT_CHIBI };
@@ -1125,7 +1122,6 @@ function renderMemoryWidget() {
   }
 
 let inlineTalkOpen = false;
-let inlineTalkHistory = [];
 
 function renderInlineTalkPanel(widget, charKey, displayName) {
   const old = document.getElementById("fsb_inline_talk_panel");
@@ -1133,14 +1129,18 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     old?.remove();
     return;
   }
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const history = entry.talkHistory || [];
+
   const panel = old || document.createElement("div");
   panel.id = "fsb_inline_talk_panel";
   panel.innerHTML = `
     ${
-      inlineTalkHistory.length > 0
+      history.length > 0
         ? `<div class="fsb_talk_log" id="fsb_w_talk_log">
-            ${inlineTalkHistory
-              .slice(-4)
+            ${history
+              .slice(-8)
               .map(
                 (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
               )
@@ -1151,6 +1151,7 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     <div class="fsb_talk_input_row">
       <input id="fsb_w_talk_input" class="text_pole" type="text" placeholder="여기서 바로 ${escapeHtml(displayName)}에게 말 걸기 (본편 반영 X)" style="flex:1;" />
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_w_talk_send">전송</button>
+      ${history.length > 0 ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_w_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
     </div>
   `;
   if (!old) {
@@ -1158,6 +1159,18 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
   }
   const logEl = panel.querySelector("#fsb_w_talk_log");
   if (logEl) logEl.scrollTop = logEl.scrollHeight;
+
+  const clearBtn = panel.querySelector("#fsb_w_talk_clear");
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      playSfx("blip");
+      const st = loadStore();
+      const en = getCharEntry(st, charKey);
+      en.talkHistory = [];
+      saveStore(st);
+      renderInlineTalkPanel(widget, charKey, displayName);
+    };
+  }
 
   const inp = panel.querySelector("#fsb_w_talk_input");
   const sendBtn = panel.querySelector("#fsb_w_talk_send");
@@ -1168,11 +1181,18 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     inp.value = "";
     sendBtn.disabled = true;
     sendBtn.textContent = "⏳";
-    inlineTalkHistory.push({ role: "user", text: txt });
+    const st1 = loadStore();
+    const en1 = getCharEntry(st1, charKey);
+    en1.talkHistory.push({ role: "user", text: txt });
+    saveStore(st1);
     try {
-      const reply = await replyMiniTalk(charKey, txt, inlineTalkHistory.slice(0, -1));
+      const reply = await replyMiniTalk(charKey, txt, en1.talkHistory.slice(0, -1));
       if (reply) {
-        inlineTalkHistory.push({ role: "assistant", text: reply });
+        const st2 = loadStore();
+        const en2 = getCharEntry(st2, charKey);
+        en2.talkHistory.push({ role: "assistant", text: reply });
+        if (en2.talkHistory.length > 20) en2.talkHistory = en2.talkHistory.slice(-20);
+        saveStore(st2);
         playSfx("next");
       }
     } catch (err) {
@@ -1356,7 +1376,7 @@ function injectMessageButtons() {
       povBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         playSfx("open");
-        openPovMirrorPopup(mesid);
+        openPovMirrorPopup(mesid, povBtn);
       });
       btnHost.appendChild(povBtn);
     }
@@ -1366,32 +1386,24 @@ function injectMessageButtons() {
   });
 }
 
-async function openPovMirrorPopup(mesid) {
-  const charKey = getCurrentCharKey();
-  if (!charKey || !chat[mesid]) {
-    toastr?.info?.("캐릭터 채팅방에서만 사용할 수 있어요.");
-    return;
-  }
-  const store = loadStore();
-  const entry = getCharEntry(store, charKey);
-  const displayName = getDisplayName(entry);
-
+async function showPovResultPopup(charKey, displayName, mesid, initialText) {
+  let generatedText = initialText || "";
   const box = document.createElement("div");
-  box.style.cssText = "display:flex;flex-direction:column;gap:10px;text-align:left;";
+  box.className = "fsb_pov_popup";
   box.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
       <b>🪞 ${escapeHtml(displayName)}의 1인칭 속마음 외전</b>
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
     </div>
-    <div class="fsb_pov_popup_body" id="fsb_pov_body">⏳ ${escapeHtml(displayName)}의 1인칭 속마음을 작성하는 중입니다...</div>
+    <div class="fsb_pov_popup_body" id="fsb_pov_body">${escapeHtml(generatedText)}</div>
   `;
 
-  let generatedText = "";
-  const runPov = async () => {
+  box.querySelector("#fsb_pov_regen").onclick = async (e) => {
+    playSfx("blip");
+    const regenBtn = e.currentTarget;
     const bodyEl = box.querySelector("#fsb_pov_body");
-    const regenBtn = box.querySelector("#fsb_pov_regen");
-    if (bodyEl) bodyEl.textContent = `⏳ ${displayName}의 1인칭 속마음을 작성하는 중입니다...`;
-    if (regenBtn) regenBtn.disabled = true;
+    regenBtn.disabled = true;
+    if (bodyEl) bodyEl.textContent = `⏳ ${displayName}의 1인칭 속마음을 다시 쓰는 중입니다...`;
     try {
       generatedText = await generatePovMirror(charKey, mesid);
       if (bodyEl) bodyEl.textContent = generatedText || "내용을 생성하지 못했습니다.";
@@ -1399,15 +1411,9 @@ async function openPovMirrorPopup(mesid) {
     } catch (err) {
       if (bodyEl) bodyEl.textContent = `생성 실패: ${err?.message || "오류"}`;
     } finally {
-      if (regenBtn) regenBtn.disabled = false;
+      regenBtn.disabled = false;
     }
   };
-
-  box.querySelector("#fsb_pov_regen").onclick = () => {
-    playSfx("blip");
-    runPov();
-  };
-  runPov();
 
   const saveIt = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
     okButton: "📖 일기·연대기에 소장하기",
@@ -1429,6 +1435,46 @@ async function openPovMirrorPopup(mesid) {
     saveStore(st);
     playSfx("save");
     toastr?.success?.("[일기·연대기]에 1인칭 외전을 소장했어요!");
+  }
+}
+
+async function openPovMirrorPopup(mesid, btnEl) {
+  const charKey = getCurrentCharKey();
+  if (!charKey || !chat[mesid]) {
+    toastr?.info?.("캐릭터 채팅방에서만 사용할 수 있어요.");
+    return;
+  }
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const displayName = getDisplayName(entry);
+
+  if (btnEl) btnEl.textContent = "⏳";
+  toastr?.info?.(`🪞 ${displayName}의 1인칭 외전을 뒤에서 작성 중이에요! 채팅 계속하셔도 됩니다.`);
+
+  try {
+    const text = await generatePovMirror(charKey, mesid);
+    if (btnEl) btnEl.textContent = "🪞";
+    if (!text) {
+      toastr?.warning?.("외전 내용을 생성하지 못했습니다.");
+      return;
+    }
+    playSfx("save");
+    if (typeof toastr !== "undefined") {
+      toastr.success(
+        `🪞 ${displayName}의 1인칭 외전 도착! (클릭해서 읽기)`,
+        "",
+        {
+          timeOut: 15000,
+          extendedTimeOut: 5000,
+          onclick: () => showPovResultPopup(charKey, displayName, mesid, text),
+        }
+      );
+    } else {
+      showPovResultPopup(charKey, displayName, mesid, text);
+    }
+  } catch (err) {
+    if (btnEl) btnEl.textContent = "🪞";
+    toastr?.error?.(err?.message || "1인칭 외전 생성에 실패했습니다.");
   }
 }
 
@@ -3224,7 +3270,6 @@ jQuery(async () => {
     });
     eventSource.on(event_types.MESSAGE_RECEIVED, () => {
       removeGenBadge();
-      inlineTalkHistory = [];
       syncTurnCounter();
       const charKey = getCurrentCharKey();
       if (charKey) {
