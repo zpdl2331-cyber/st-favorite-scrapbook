@@ -64,7 +64,7 @@
   image-rendering: crisp-edges;
 }
 
-/* 채팅창 상단 게임 상태바 / 새 루트 배너 */
+/* 채팅창 상단 추억 위젯 (현재 실리 테마 자동 맞춤) */
 #fsb_memory_widget {
   display: flex;
   align-items: center;
@@ -72,18 +72,18 @@
   gap: 10px;
   margin: 6px 10px 4px 10px;
   padding: 7px 12px;
-  border-radius: 8px;
-  background: rgba(24, 20, 34, 0.76);
-  border: 2px solid rgba(255, 170, 205, 0.45);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
-  color: #f8eff5;
+  border-radius: 10px;
+  background: var(--SmartThemeBlurTintColor, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.28));
+  backdrop-filter: blur(8px);
+  color: var(--SmartThemeBodyColor, inherit);
   font-size: 0.84em;
   line-height: 1.35;
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.15s ease;
+  transition: transform 0.12s ease, border-color 0.15s ease;
 }
 #fsb_memory_widget:hover {
-  background: rgba(34, 28, 48, 0.88);
+  border-color: rgba(255, 140, 185, 0.65);
 }
 #fsb_memory_widget .fsb-w-left {
   display: flex;
@@ -92,14 +92,17 @@
   min-width: 0;
   flex: 1;
 }
-#fsb_memory_widget .fsb-w-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
-  object-fit: cover;
+#fsb_memory_widget .fsb-w-mood-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15em;
   flex-shrink: 0;
-  border: 2px solid rgba(255, 175, 210, 0.65);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 140, 185, 0.14);
+  border: 1px solid rgba(255, 140, 185, 0.35);
 }
 #fsb_memory_widget .fsb-w-info {
   min-width: 0;
@@ -113,11 +116,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #ffd9ea;
 }
 #fsb_memory_widget .fsb-w-quote {
   font-size: 0.9em;
-  opacity: 0.86;
+  opacity: 0.82;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -129,9 +131,9 @@
   flex-shrink: 0;
 }
 #fsb_memory_widget .fsb-w-icon-btn {
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.25));
+  background: rgba(128, 128, 128, 0.12);
+  color: inherit;
   cursor: pointer;
   padding: 4px 7px;
   border-radius: 6px;
@@ -139,7 +141,7 @@
   white-space: nowrap;
 }
 #fsb_memory_widget .fsb-w-icon-btn:hover {
-  background: rgba(255, 150, 195, 0.3);
+  background: rgba(255, 150, 195, 0.25);
 }
 #fsb_memory_widget .fsb-w-start-btn {
   background: #ff7fb2;
@@ -148,20 +150,16 @@
   font-weight: 700;
 }
 #fsb_memory_widget.fsb-mood-blush {
-  border-color: rgba(255, 140, 175, 0.75);
-  background: linear-gradient(90deg, rgba(45, 22, 38, 0.85), rgba(32, 20, 38, 0.82));
+  border-left: 4px solid #ff7fb2;
 }
 #fsb_memory_widget.fsb-mood-sad {
-  border-color: rgba(130, 175, 235, 0.65);
-  background: linear-gradient(90deg, rgba(18, 26, 44, 0.88), rgba(22, 24, 38, 0.85));
+  border-left: 4px solid #6ba6f0;
 }
 #fsb_memory_widget.fsb-mood-angry {
-  border-color: rgba(245, 110, 110, 0.7);
-  background: linear-gradient(90deg, rgba(48, 20, 26, 0.88), rgba(28, 18, 26, 0.85));
+  border-left: 4px solid #eb6b6b;
 }
 #fsb_memory_widget.fsb-mood-happy {
-  border-color: rgba(255, 210, 130, 0.72);
-  background: linear-gradient(90deg, rgba(40, 28, 42, 0.86), rgba(32, 24, 44, 0.84));
+  border-left: 4px solid #f0b84d;
 }
 .fsb-w-alert {
   display: inline-block;

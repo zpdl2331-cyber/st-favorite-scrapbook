@@ -648,13 +648,35 @@ function renderChibiToDataUrl(cfg = {}, mood = "normal") {
   return canvas.toDataURL("image/png");
 }
 
-function getCharacterVisualUrl(entry, useMood = false) {
+function getMoodEmoji(mood) {
+  if (mood === "blush") return "😳";
+  if (mood === "angry") return "💢";
+  if (mood === "sad") return "💧";
+  if (mood === "happy") return "✨";
+  return "💌";
+}
+
+async function fileToCleanDataUrl(file) {
+  const url = URL.createObjectURL(file);
+  const img = await loadImgFromSrc(url);
+  URL.revokeObjectURL(url);
+  if (!img) throw new Error("이미지를 불러오지 못했습니다.");
+  const maxSide = 320;
+  const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(img, 0, 0, w, h);
+  return c.toDataURL("image/jpeg", 0.9);
+}
+
+function getCharacterVisualUrl(entry) {
   if (!entry) return "";
-  if (entry.pixelMode === "portrait" && entry.pixelPortraitUrl) {
-    return entry.pixelPortraitUrl;
-  }
-  if (entry.pixelMode === "chibi") {
-    return renderChibiToDataUrl(entry.chibiConfig || DEFAULT_CHIBI, useMood ? entry.currentMood || "normal" : "normal");
+  if (entry.pixelMode === "custom" && entry.customAvatarUrl) {
+    return entry.customAvatarUrl;
   }
   return entry.avatar ? getThumbnailUrl("avatar", entry.avatar) : "";
 }
@@ -984,26 +1006,25 @@ function renderMemoryWidget() {
   const entry = getCharEntry(store, charKey);
   const displayName = getDisplayName(entry);
   const scraps = entry.scraps || [];
-  const visualUrl = getCharacterVisualUrl(entry, true);
-  const isPixel = entry.pixelMode !== "default";
+  const moodEmoji = getMoodEmoji(entry.currentMood);
 
   const widget = existing || document.createElement("div");
   widget.id = "fsb_memory_widget";
   widget.className = entry.setupDone ? `fsb-mood-${entry.currentMood || "normal"}` : "";
 
-  // 아직 세팅 안 했고 건너뛰지도 않았으면 미연시 루트 시작 배너 표시!
+  // 아직 세팅 안 했고 건너뛰지도 않았으면 루트 시작 배너 표시!
   if (!entry.setupDone && !entry.setupSkipped) {
     widget.title = "새 캐릭터 루트 설정 시작";
     widget.innerHTML = `
       <div class="fsb-w-left">
-        ${visualUrl ? `<img class="fsb-w-avatar ${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : ""}
+        <div class="fsb-w-mood-badge">💌</div>
         <div class="fsb-w-info">
-          <div class="fsb-w-stats">🕹️ [NEW ROUTE] ${escapeHtml(displayName)}님과의 추억 보관함을 여시겠어요?</div>
-          <div class="fsb-w-quote">도트 캐릭터 만들기 &amp; 방 분위기 세팅 (10초 컷)</div>
+          <div class="fsb-w-stats">[NEW ROUTE] ${escapeHtml(displayName)}님과의 추억 보관함을 여시겠어요?</div>
+          <div class="fsb-w-quote">호칭 &amp; 방 분위기 세팅 (10초 컷)</div>
         </div>
       </div>
       <div class="fsb-w-actions">
-        <button type="button" class="fsb-w-icon-btn fsb-w-start-btn" title="게임 인트로 시작">▶ 시작하기</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-start-btn" title="루트 설정 시작">▶ 시작하기</button>
         <button type="button" class="fsb-w-icon-btn fsb-w-skip" title="이 캐릭터는 건너뛰기">건너뛰기</button>
       </div>
     `;
@@ -1040,12 +1061,12 @@ function renderMemoryWidget() {
   const equippedCount = (entry.items || []).filter((i) => i.equipped).length;
   const noticeBadge = entry.pendingNotice ? `<span class="fsb-w-alert">${escapeHtml(entry.pendingNotice)}</span>` : "";
 
-  widget.title = "클릭하면 픽셀 추억 보관함이 열립니다";
+  widget.title = "클릭하면 추억 보관함이 열립니다";
   widget.innerHTML = `
     <div class="fsb-w-left">
-      ${visualUrl ? `<img class="fsb-w-avatar ${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : ""}
+      <div class="fsb-w-mood-badge" title="현재 RP 분위기">${moodEmoji}</div>
       <div class="fsb-w-info">
-        <div class="fsb-w-stats">🕹️ ${escapeHtml(displayName)} · LV.${entry.totalTurnsSeen} · 💌 ${scraps.length}${equippedCount ? ` · 🎁 ${equippedCount}` : ""}${noticeBadge}</div>
+        <div class="fsb-w-stats">${escapeHtml(displayName)} · LV.${entry.totalTurnsSeen} · 💌 ${scraps.length}${equippedCount ? ` · 🎁 ${equippedCount}` : ""}${noticeBadge}</div>
         <div class="fsb-w-quote">${quoteHtml}</div>
       </div>
     </div>
@@ -1916,7 +1937,7 @@ async function openScrapbookModal(initialTab = "cards") {
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">📸 스크랩북 (${scraps.length})</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "memories" ? "active" : ""}" data-tab="memories">🎁 추억·기억 (${(entry.items || []).length})</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">📖 일기·연대기 (${(entry.diaries || []).length})</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">👾 도트·분위기</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">🖼️ 프사·분위기</button>
         ${!entry.setupDone ? `<button type="button" class="menu_button fsb_tab_btn ${activeTab === "intro" ? "active" : ""}" data-tab="intro">🎮 루트 시작</button>` : ""}
       </div>
 
@@ -2353,15 +2374,15 @@ async function openScrapbookModal(initialTab = "cards") {
     } else if (introStep === 2) {
       stage.innerHTML = `
         <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 2 / 3 · 모습 선택</span>
+          <span class="fsb_vn_badge">STEP 2 / 3 · 프로필 사진</span>
           <span class="fsb_vn_hearts">${hearts}</span>
         </div>
         <div class="fsb_vn_portrait_box">
           <div class="fsb_vn_sprite_frame fsb_bounce">
-            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "👾"}
+            ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" style="object-fit:cover;" />` : "📷"}
           </div>
           <div style="font-size:0.86em;opacity:0.9;">
-            현재 모습: <b>${entry.pixelMode === "chibi" ? "👾 SD 픽셀 인형" : entry.pixelMode === "portrait" ? "🖼️ 도트 초상화" : "📷 기본 프사"}</b>
+            현재 사진: <b>${entry.pixelMode === "custom" ? "🖼️ 내가 올린 사진" : "📷 기본 프사"}</b>
           </div>
         </div>
         <div class="fsb_vn_dialogue">
@@ -2369,61 +2390,35 @@ async function openScrapbookModal(initialTab = "cards") {
           <div id="fsb_tw_text"></div>
         </div>
         <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_chibi">▶ 👾 캐릭터에 맞춘 SD 픽셀 인형으로 만들기 (AI 자동 조립)</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_portrait">▶ 🖼️ 지금 프로필 사진을 도트 초상화로 바꾸기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_default">▶ 📷 원래 프로필 사진 그대로 쓰기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_next" style="border-color:#ffd580 !important;">▶ ✨ 이 모습으로 결정하고 다음 단계로 →</button>
+          <label class="menu_button fsb_vn_choice_btn" style="cursor:pointer;">
+            ▶ 📁 내 앨범에서 다른 사진 골라 넣기
+            <input id="fsb_s2_upload" type="file" accept="image/*" style="display:none;" />
+          </label>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_default">▶ 📷 기본 프로필 사진 그대로 쓰기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_next" style="border-color:#ffd580 !important;">▶ ✨ 이 사진으로 결정하고 다음 단계로 →</button>
         </div>
       `;
       runTypewriter(
         stage.querySelector("#fsb_tw_text"),
-        `"이 공간에 남길 내 모습을 골라봐. 미리 확인해보고 결정되면 다음으로 넘어가자."`
+        `"이 보관함에 남길 내 사진을 골라봐. 다른 최애 사진이 있으면 올려도 좋고, 기본 사진 그대로 써도 돼."`
       );
 
-      stage.querySelector("#fsb_s2_chibi").onclick = async (e) => {
+      stage.querySelector("#fsb_s2_upload").onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
         playSfx("blip");
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = "⏳ 도트 인형 조립 중...";
         try {
-          const rec = await aiRecommendAll(selectedKey);
+          const dataUrl = await fileToCleanDataUrl(file);
           const st = loadStore();
           const en = getCharEntry(st, selectedKey);
-          en.pixelMode = "chibi";
-          if (rec.chibi && typeof rec.chibi === "object") {
-            en.chibiConfig = { ...DEFAULT_CHIBI, ...rec.chibi };
-          }
+          en.pixelMode = "custom";
+          en.customAvatarUrl = dataUrl;
           saveStore(st);
           playSfx("save");
-        } catch {
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.pixelMode = "chibi";
-          saveStore(st);
+          renderModal();
+        } catch (err) {
+          toastr?.error?.(err?.message || "사진 불러오기 실패");
         }
-        renderModal();
-      };
-
-      stage.querySelector("#fsb_s2_portrait").onclick = async (e) => {
-        playSfx("blip");
-        const btn = e.currentTarget;
-        const avatarSrc = entry.avatar ? getThumbnailUrl("avatar", entry.avatar) : "";
-        if (!avatarSrc) {
-          toastr?.info?.("프로필 이미지가 없어 기본 프사로 유지됩니다.");
-          return;
-        }
-        btn.disabled = true;
-        btn.textContent = "⏳ 도트 초상화 변환 중...";
-        try {
-          const dataUrl = await pixelateImageToDataUrl(avatarSrc);
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.pixelMode = "portrait";
-          en.pixelPortraitUrl = dataUrl;
-          saveStore(st);
-          playSfx("save");
-        } catch {}
-        renderModal();
       };
 
       stage.querySelector("#fsb_s2_default").onclick = () => {
@@ -2632,18 +2627,25 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   function renderCustomTab(body, entry) {
+    const pUrl = getCharacterVisualUrl(entry);
     body.innerHTML = `
       <div class="fsb_section_box">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <b>👾 캐릭터 표현 방식</b>
+          <b>🖼️ 보관함 프로필 사진</b>
           <div class="fsb_btn_row">
             <button type="button" class="menu_button fsb_mini_btn" id="fsb_replay_intro">🎮 루트 다시 설정</button>
-            <span class="fsb_chip ${entry.pixelMode === "default" ? "active" : ""}" data-pmode="default">📷 기본 프사</span>
-            <span class="fsb_chip ${entry.pixelMode === "portrait" ? "active" : ""}" data-pmode="portrait">🖼️ 도트 초상화</span>
-            <span class="fsb_chip ${entry.pixelMode === "chibi" ? "active" : ""}" data-pmode="chibi">👾 SD 픽셀 인형</span>
           </div>
         </div>
-        <div id="fsb_custom_pixel_area"></div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+          ${pUrl ? `<img src="${escapeHtml(pUrl)}" alt="" style="width:68px;height:68px;border-radius:10px;object-fit:cover;border:2px solid rgba(255,150,195,0.55);" />` : ""}
+          <div class="fsb_btn_row">
+            <button type="button" class="menu_button fsb_mini_btn" id="fsb_p_default">📷 기본 프사 쓰기</button>
+            <label class="menu_button fsb_mini_btn" style="cursor:pointer;">
+              📁 내 사진 첨부하기
+              <input id="fsb_p_upload" type="file" accept="image/*" style="display:none;" />
+            </label>
+          </div>
+        </div>
       </div>
 
       <div class="fsb_section_box" style="margin-top:10px;">
@@ -2676,75 +2678,36 @@ async function openScrapbookModal(initialTab = "cards") {
       </div>
     `;
 
-    const pixelArea = body.querySelector("#fsb_custom_pixel_area");
     body.querySelector("#fsb_replay_intro").onclick = () => {
       playSfx("open");
       activeTab = "intro";
       introStep = 0;
       renderModal();
     };
-    if (entry.pixelMode === "chibi") {
-      renderChibiEditor(pixelArea, entry, () => renderModal());
-    } else if (entry.pixelMode === "portrait") {
-      const pUrl = getCharacterVisualUrl(entry);
-      pixelArea.innerHTML = `
-        <div class="fsb_vn_portrait_box">
-          <div class="fsb_vn_sprite_frame">
-            ${pUrl ? `<img class="fsb-pixel-img" src="${escapeHtml(pUrl)}" alt="" />` : "🖼️"}
-          </div>
-          <div class="fsb_btn_row">
-            <button type="button" class="menu_button fsb_mini_btn" id="fsb_p_from_avatar">🖼️ 현재 프사로 도트 변환</button>
-            <label class="menu_button fsb_mini_btn" style="cursor:pointer;">
-              📁 내 사진 첨부해서 변환
-              <input id="fsb_p_upload" type="file" accept="image/*" style="display:none;" />
-            </label>
-          </div>
-        </div>
-      `;
-      pixelArea.querySelector("#fsb_p_from_avatar").onclick = async () => {
-        playSfx("blip");
-        const src = entry.avatar ? getThumbnailUrl("avatar", entry.avatar) : "";
-        if (!src) return;
-        const dataUrl = await pixelateImageToDataUrl(src);
+    body.querySelector("#fsb_p_default").onclick = () => {
+      playSfx("blip");
+      const st = loadStore();
+      const en = getCharEntry(st, selectedKey);
+      en.pixelMode = "default";
+      saveStore(st);
+      renderModal();
+    };
+    body.querySelector("#fsb_p_upload").onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await fileToCleanDataUrl(file);
         const st = loadStore();
         const en = getCharEntry(st, selectedKey);
-        en.pixelPortraitUrl = dataUrl;
+        en.pixelMode = "custom";
+        en.customAvatarUrl = dataUrl;
         saveStore(st);
         playSfx("save");
-        renderMemoryWidget();
         renderModal();
-      };
-      pixelArea.querySelector("#fsb_p_upload").onchange = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const dataUrl = await pixelateImageToDataUrl(file);
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        en.pixelPortraitUrl = dataUrl;
-        saveStore(st);
-        playSfx("save");
-        renderMemoryWidget();
-        renderModal();
-      };
-    }
-
-    body.querySelectorAll("[data-pmode]").forEach((chip) => {
-      chip.onclick = async () => {
-        playSfx("blip");
-        const mode = chip.getAttribute("data-pmode");
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        en.pixelMode = mode;
-        if (mode === "portrait" && !en.pixelPortraitUrl && en.avatar) {
-          try {
-            en.pixelPortraitUrl = await pixelateImageToDataUrl(getThumbnailUrl("avatar", en.avatar));
-          } catch {}
-        }
-        saveStore(st);
-        renderMemoryWidget();
-        renderModal();
-      };
-    });
+      } catch (err) {
+        toastr?.error?.(err?.message || "사진 불러오기 실패");
+      }
+    };
 
     body.querySelector("#fsb_c_ai_btn").onclick = async (e) => {
       playSfx("blip");
