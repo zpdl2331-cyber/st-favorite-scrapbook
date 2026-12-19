@@ -241,7 +241,7 @@
 #fsb_inline_talk_panel {
   flex-shrink: 0;
   margin: 4px 0 0 0;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: 10px;
   background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.92));
   border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.28));
@@ -250,7 +250,7 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .fsb_pov_popup {
   display: flex;
@@ -542,24 +542,24 @@ dialog:has(.fsb_fullscreen) {
 .fsb_talk_log {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-height: 120px;
+  gap: 3px;
+  max-height: 112px;
   overflow-y: auto;
-  font-size: 0.85em;
+  font-size: 0.78em;
 }
 .fsb_mini_talk_head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 0.82em;
+  font-size: 0.78em;
   font-weight: 700;
   opacity: 0.9;
 }
 .fsb_talk_line {
-  padding: 5px 9px;
-  border-radius: 12px;
-  line-height: 1.4;
+  padding: 3px 7px;
+  border-radius: 10px;
+  line-height: 1.32;
   max-width: 86%;
   word-break: break-word;
 }
@@ -575,17 +575,21 @@ dialog:has(.fsb_fullscreen) {
 }
 .fsb_talk_input_row {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
 }
 .fsb_talk_input_row input {
   min-width: 0;
+  font-size: 0.8em !important;
+  padding: 4px 8px !important;
 }
 .fsb_talk_input_row .menu_button {
   white-space: nowrap !important;
   width: auto !important;
   min-width: fit-content !important;
   flex-shrink: 0 !important;
+  padding: 3px 8px !important;
+  font-size: 0.78em !important;
 }
 .fsb_header_meta {
   display: flex;

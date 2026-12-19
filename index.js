@@ -640,6 +640,7 @@ async function replyMiniTalk(charKey, userText, talkHistory = []) {
     "3) 이 대화는 본편에 기록되지 않는 대기실 귓속말이므로 짧고 담백하게 반응하세요.",
     `캐릭터 설명: ${(ch?.description || "").slice(0, 500)}`,
     `성격: ${(ch?.personality || "").slice(0, 250)}`,
+    entry.lastWhisper ? `방금 캐릭터의 속마음: "${entry.lastWhisper}"` : "",
     snippet ? `방금 본편 RP 상황:\n${snippet}` : "",
   ]
     .filter(Boolean)
@@ -1104,6 +1105,7 @@ function renderMemoryWidget() {
           const st = loadStore();
           const en = getCharEntry(st, charKey);
           en.lastWhisper = w;
+          en.talkHistory = [];
           saveStore(st);
           isGeneratingNow = false;
           playSfx("next");
@@ -2623,10 +2625,12 @@ async function openScrapbookModal(initialTab = "cards") {
           const st = loadStore();
           const en = getCharEntry(st, selectedKey);
           en.lastWhisper = w;
+          en.talkHistory = [];
           saveStore(st);
           playSfx("next");
           if (txtEl) txtEl.innerHTML = `💬 “${escapeHtml(w)}”`;
           renderMemoryWidget();
+          renderModal();
         } else if (txtEl) {
           txtEl.textContent = "아직 대화가 없어 속마음을 읽을 수 없어요.";
         }
