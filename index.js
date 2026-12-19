@@ -1642,8 +1642,36 @@ if (typeof document !== "undefined" && !window.__fsbSelectionListenerBound) {
     clearTimeout(floatScrapBtnTimer);
     floatScrapBtnTimer = setTimeout(captureChatSelection, 90);
   });
-  document.addEventListener("pointerup", () => {
+  let outDownX = 0;
+  let outDownY = 0;
+  let outCandidate = false;
+  document.addEventListener("pointerdown", (e) => {
+    if (widgetCollapsed) {
+      outCandidate = false;
+      return;
+    }
+    const target = e.target;
+    if (target?.closest?.("#fsb_bookmark_dock, .fsb_lightbox, .popup, dialog, .fsb_float_scrap_btn, #send_form, input, textarea, button, select, a, .fsb-mes-scrap-btn, .fsb-mes-pov-btn")) {
+      outCandidate = false;
+      return;
+    }
+    outCandidate = true;
+    outDownX = e.clientX;
+    outDownY = e.clientY;
+  });
+  document.addEventListener("pointerup", (e) => {
     setTimeout(captureChatSelection, 30);
+    if (!outCandidate || widgetCollapsed) return;
+    outCandidate = false;
+    if (Math.abs(e.clientX - outDownX) > 10 || Math.abs(e.clientY - outDownY) > 10) return;
+    const selTxt = (window.getSelection?.()?.toString() || "").trim();
+    if (selTxt.length > 0) return;
+    widgetCollapsed = true;
+    inlineTalkOpen = false;
+    waitPanelOpen = false;
+    saveBookmarkState();
+    playSfx("flip");
+    renderMemoryWidget();
   });
 }
 
@@ -1785,27 +1813,45 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
   }
 }
 
+const povInFlightMap = new Map();
+
 async function openPovMirrorPopup(mesid, btnEl) {
   const charKey = getCurrentCharKey();
   if (!charKey || !chat[mesid]) {
     toastr?.info?.("캐릭터 채팅방에서만 사용할 수 있어요.");
     return;
   }
+  const jobKey = `${charKey}:${mesid}`;
+  const existingJob = povInFlightMap.get(jobKey);
+  if (existingJob) {
+    if (Date.now() - existingJob.startedAt < 600) return;
+    existingJob.cancelled = true;
+    povInFlightMap.delete(jobKey);
+    if (btnEl) btnEl.textContent = "🪞";
+    playSfx("blip");
+    toastr?.info?.("내면 독백 생성을 취소했어요.");
+    return;
+  }
+
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
   const displayName = getDisplayName(entry);
 
+  const job = { cancelled: false, startedAt: Date.now() };
+  povInFlightMap.set(jobKey, job);
   if (btnEl) btnEl.textContent = "⏳";
-  toastr?.info?.(`🪞 ${displayName}의 내면 독백을 뒤에서 작성 중이에요! 채팅 계속하셔도 됩니다.`);
+  toastr?.info?.(`🪞 ${displayName}의 내면 독백을 뒤에서 작성 중이에요! (다시 누르면 취소)`);
 
   try {
     const text = await generatePovMirror(charKey, mesid);
+    if (job.cancelled) return;
     if (!text) {
       if (btnEl) btnEl.textContent = "🪞";
       toastr?.warning?.("내면 독백을 생성하지 못했습니다.");
       return;
     }
     const meta = await summarizePovMeta(displayName, text);
+    if (job.cancelled) return;
     if (btnEl) btnEl.textContent = "🪞";
     playSfx("save");
     if (typeof toastr !== "undefined") {
@@ -1822,8 +1868,13 @@ async function openPovMirrorPopup(mesid, btnEl) {
       showPovResultPopup(charKey, displayName, mesid, text, meta);
     }
   } catch (err) {
+    if (job.cancelled) return;
     if (btnEl) btnEl.textContent = "🪞";
     toastr?.error?.(err?.message || "내면 독백 생성에 실패했습니다.");
+  } finally {
+    if (povInFlightMap.get(jobKey) === job) {
+      povInFlightMap.delete(jobKey);
+    }
   }
 }
 
