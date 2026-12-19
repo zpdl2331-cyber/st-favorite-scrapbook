@@ -9,6 +9,12 @@
   gap: 8px;
   margin-top: 10px;
 }
+.fsb-settings .fsb-setting-actions .menu_button {
+  white-space: nowrap !important;
+  width: auto !important;
+  min-width: fit-content !important;
+  flex: 0 0 auto !important;
+}
 
 .fsb-settings .fsb-status-text {
   font-size: 0.85em;
