@@ -448,27 +448,6 @@ function renderChibiToDataUrl(cfg = {}, mood = "normal") {
   px(15, 16, skin.shade);
   px(16, 16, skin.shade);
 
-  // 고스트 스타일 얼굴 전체 덮는 해골 발라클라바 마스크!
-  if (c.prop === "skull") {
-    rect(10, 7, 12, 11, "#1e1f26"); // 검은 발라클라바 전체 덮기
-    // 양쪽 눈구멍 + 날카로운 눈빛
-    rect(11, 11, 3, 3, "#101015");
-    rect(18, 11, 3, 3, "#101015");
-    px(12, 12, eye.color);
-    px(13, 12, "#ffffff");
-    px(19, 12, eye.color);
-    px(18, 12, "#ffffff");
-    // 하얀 해골 광대·코·이빨 프린트
-    rect(11, 14, 10, 3, "#ececf2");
-    px(15, 14, "#1e1f26");
-    px(16, 14, "#1e1f26");
-    px(12, 16, "#1e1f26");
-    px(14, 16, "#1e1f26");
-    px(16, 16, "#1e1f26");
-    px(18, 16, "#1e1f26");
-    px(20, 16, "#1e1f26");
-  }
-
   // 5. 머리카락 윗부분 & 스타일
   if (c.hairStyle === "slick") {
     // 포마드·올백: 이마 시원하게 드러내고 뒤로 넘긴 입체 볼륨!
@@ -497,6 +476,38 @@ function renderChibiToDataUrl(cfg = {}, mood = "normal") {
     px(13, 10, hair.shade);
     px(16, 9, hair.shade);
     px(19, 10, hair.shade);
+  }
+
+  // 콜옵 고스트 스타일: 머리 전체 + 목까지 덮는 풀 발라클라바 해골 마스크!
+  if (c.prop === "skull") {
+    // 머리~목 전체 검은 발라클라바 후드
+    rect(9, 4, 14, 14, "#1c1d24");
+    rect(10, 3, 12, 2, "#1c1d24");
+    rect(13, 18, 6, 2, "#181920"); // 목까지 덮기
+    // 전술 헤드셋/고글 밴드 음영
+    rect(9, 6, 14, 1, "#2f323d");
+    rect(8, 9, 1, 5, "#2b2e38"); // 좌측 헤드셋 이어컵
+    rect(23, 9, 1, 5, "#2b2e38"); // 우측 헤드셋 이어컵
+    // 눈구멍 & 눈빛
+    rect(11, 10, 3, 3, "#0d0d12");
+    rect(18, 10, 3, 3, "#0d0d12");
+    px(12, 11, eye.color);
+    px(13, 11, "#ffffff");
+    px(19, 11, eye.color);
+    px(18, 11, "#ffffff");
+    // 하얀 해골 페이스 플레이트 (광대·코·턱)
+    rect(11, 13, 10, 4, "#ececf2");
+    rect(12, 17, 8, 1, "#d5d6e0");
+    px(15, 13, "#1c1d24"); // 콧구멍
+    px(16, 13, "#1c1d24");
+    px(15, 14, "#1c1d24");
+    px(16, 14, "#1c1d24");
+    // 이빨 라인
+    px(12, 16, "#1c1d24");
+    px(14, 16, "#1c1d24");
+    px(16, 16, "#1c1d24");
+    px(18, 16, "#1c1d24");
+    px(20, 16, "#1c1d24");
   }
 
   // 6. 소품·귀
@@ -2267,86 +2278,34 @@ async function openScrapbookModal(initialTab = "cards") {
     } else if (introStep === 2) {
       stage.innerHTML = `
         <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 2 / 3 · 도트 캐릭터 만들기</span>
-          <span>${escapeHtml(displayName)}</span>
+          <span class="fsb_vn_badge">STEP 2 / 3 · 모습 선택</span>
+          <span class="fsb_vn_hearts">${hearts}</span>
         </div>
         <div class="fsb_vn_portrait_box">
-          <div class="fsb_vn_sprite_frame">
+          <div class="fsb_vn_sprite_frame fsb_bounce">
             ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "👾"}
           </div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <div>현재 모드: <b>${entry.pixelMode === "portrait" ? "🖼️ 도트 초상화" : entry.pixelMode === "chibi" ? "👾 SD 픽셀 인형" : "📷 기본 프사"}</b></div>
-            <label class="menu_button fsb_mini_btn" style="cursor:pointer;">
-              📁 내 사진 첨부해서 도트 변환
-              <input id="fsb_in_upload" type="file" accept="image/*" style="display:none;" />
-            </label>
-          </div>
         </div>
-        <div id="fsb_intro_chibi_slot"></div>
         <div class="fsb_vn_dialogue">
-          <div class="fsb_vn_speaker">시스템</div>
-          <div><b>${escapeHtml(displayName)}</b>의 도트 캐릭터를 어떤 방식으로 만들까요?</div>
+          <div class="fsb_vn_speaker">${escapeHtml(displayName)}</div>
+          <div id="fsb_tw_text"></div>
         </div>
         <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_portrait">▶ 🖼️ 지금 프로필 사진을 레트로 도트 초상화로 변환하기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_chibi">▶ 👾 AI로 캐릭터 시트에 맞는 SD 픽셀 인형 만들기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_default">▶ 📷 기본 프로필 사진 그대로 쓰기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_go">▶ 다음 단계로 넘어가기 →</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_chibi">▶ 👾 캐릭터에 맞춘 SD 픽셀 인형으로 만들기 (AI 자동 조립)</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_portrait">▶ 🖼️ 지금 프로필 사진을 도트 초상화로 바꾸기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s2_default">▶ 📷 원래 프로필 사진 그대로 쓰기</button>
         </div>
       `;
-
-      if (entry.pixelMode === "chibi") {
-        renderChibiEditor(stage.querySelector("#fsb_intro_chibi_slot"), entry, () => renderModal());
-      }
-
-      stage.querySelector("#fsb_in_upload").onchange = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        playSfx("blip");
-        try {
-          const dataUrl = await pixelateImageToDataUrl(file);
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.pixelMode = "portrait";
-          en.pixelPortraitUrl = dataUrl;
-          saveStore(st);
-          playSfx("save");
-          renderModal();
-        } catch (err) {
-          toastr?.error?.(err?.message || "사진 변환에 실패했습니다.");
-        }
-      };
-
-      stage.querySelector("#fsb_s2_portrait").onclick = async (e) => {
-        playSfx("blip");
-        const btn = e.currentTarget;
-        const avatarSrc = entry.avatar ? getThumbnailUrl("avatar", entry.avatar) : "";
-        if (!avatarSrc) {
-          toastr?.info?.("기본 프로필 사진이 없어 위 [📁 내 사진 첨부]를 이용해주세요!");
-          return;
-        }
-        btn.disabled = true;
-        btn.textContent = "⏳ 도트로 변환 중...";
-        try {
-          const dataUrl = await pixelateImageToDataUrl(avatarSrc);
-          const st = loadStore();
-          const en = getCharEntry(st, selectedKey);
-          en.pixelMode = "portrait";
-          en.pixelPortraitUrl = dataUrl;
-          saveStore(st);
-          playSfx("save");
-          renderModal();
-        } catch (err) {
-          toastr?.error?.(err?.message || "변환에 실패했습니다.");
-          btn.disabled = false;
-        }
-      };
+      runTypewriter(
+        stage.querySelector("#fsb_tw_text"),
+        `"그럼 이번엔... 이 공간에 남길 내 모습을 골라볼까?"`
+      );
 
       stage.querySelector("#fsb_s2_chibi").onclick = async (e) => {
         playSfx("blip");
         const btn = e.currentTarget;
         btn.disabled = true;
-        btn.textContent = "⏳ 캐릭터 시트를 읽고 도트 인형 조립 중...";
+        btn.textContent = "⏳ 도트 인형 조립 중...";
         try {
           const rec = await aiRecommendAll(selectedKey);
           const st = loadStore();
@@ -2357,15 +2316,38 @@ async function openScrapbookModal(initialTab = "cards") {
           }
           saveStore(st);
           playSfx("save");
-          renderModal();
         } catch {
-          // API 미연결 시에도 바로 에디터 열어줌
           const st = loadStore();
           const en = getCharEntry(st, selectedKey);
           en.pixelMode = "chibi";
           saveStore(st);
-          renderModal();
         }
+        introStep = 3;
+        renderModal();
+      };
+
+      stage.querySelector("#fsb_s2_portrait").onclick = async (e) => {
+        playSfx("blip");
+        const btn = e.currentTarget;
+        const avatarSrc = entry.avatar ? getThumbnailUrl("avatar", entry.avatar) : "";
+        if (!avatarSrc) {
+          introStep = 3;
+          renderModal();
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = "⏳ 도트 초상화 변환 중...";
+        try {
+          const dataUrl = await pixelateImageToDataUrl(avatarSrc);
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          en.pixelMode = "portrait";
+          en.pixelPortraitUrl = dataUrl;
+          saveStore(st);
+          playSfx("save");
+        } catch {}
+        introStep = 3;
+        renderModal();
       };
 
       stage.querySelector("#fsb_s2_default").onclick = () => {
@@ -2377,68 +2359,65 @@ async function openScrapbookModal(initialTab = "cards") {
         introStep = 3;
         renderModal();
       };
-
-      stage.querySelector("#fsb_s2_go").onclick = () => {
-        playSfx("next");
-        introStep = 3;
-        renderModal();
-      };
     } else if (introStep === 3) {
       stage.innerHTML = `
         <div class="fsb_vn_top">
-          <span class="fsb_vn_badge">STEP 3 / 3 · 대화방 분위기 연출</span>
-          <span>${escapeHtml(displayName)}</span>
+          <span class="fsb_vn_badge">STEP 3 / 3 · 방 분위기 맞추기</span>
+          <span class="fsb_vn_hearts">${hearts}</span>
+        </div>
+        <div class="fsb_vn_portrait_box">
+          <div class="fsb_vn_sprite_frame fsb_bounce">
+            ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "🕹️"}
+          </div>
         </div>
         <div class="fsb_vn_dialogue">
-          <div class="fsb_vn_speaker">시스템</div>
-          <div>마지막으로 대화방의 작은 디테일도 맞춰둘까요?<br/>(입력창 안내 문구 &amp; 답장을 기다릴 때 뜨는 짧은 행동 문장)</div>
-        </div>
-        <div class="fsb_field">
-          <label>입력창 안내 문구</label>
-          <input id="fsb_s3_ph" class="text_pole" type="text" value="${escapeHtml(entry.placeholder || "")}" placeholder="예: ${escapeHtml(displayName)}과 이어갈 이야기..." />
-        </div>
-        <div class="fsb_field">
-          <label>답장 기다리는 중 상태 배지 (줄바꿈으로 여러 개)</label>
-          <textarea id="fsb_s3_gen" class="text_pole" rows="3" placeholder="예: ${escapeHtml(displayName)}이(가) 생각에 잠긴 듯 시선을 내렸다...">${escapeHtml((entry.genMessages || []).join("\n"))}</textarea>
+          <div class="fsb_vn_speaker">${escapeHtml(displayName)}</div>
+          <div id="fsb_tw_text"></div>
         </div>
         <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_ai">▶ ✨ AI가 캐릭터에 맞게 자동 추천해주기</button>
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_finish">▶ 💌 이 설정으로 루트 시작하기!</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_ai">▶ ✨ 내 분위기에 맞게 입력창·대기 멘트까지 자동 세팅하기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s3_skip">▶ 👌 깔끔하게 기본 설정으로 시작하기</button>
         </div>
       `;
+      runTypewriter(
+        stage.querySelector("#fsb_tw_text"),
+        `"마지막이야. 대화방의 작은 문구들도 나한테 맞춰둘래?"`
+      );
 
       stage.querySelector("#fsb_s3_ai").onclick = async (e) => {
         playSfx("blip");
         const btn = e.currentTarget;
         btn.disabled = true;
-        btn.textContent = "⏳ 분위기 문구 생성 중...";
+        btn.textContent = "⏳ 분위기 세팅 중...";
         try {
           const rec = await aiRecommendAll(selectedKey);
-          if (rec.placeholder) stage.querySelector("#fsb_s3_ph").value = rec.placeholder;
-          if (Array.isArray(rec.genMessages)) {
-            stage.querySelector("#fsb_s3_gen").value = rec.genMessages.join("\n");
-          }
-          playSfx("next");
-        } catch (err) {
-          toastr?.error?.(err?.message || "추천 생성에 실패했습니다.");
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "▶ ✨ AI가 캐릭터에 맞게 자동 추천해주기";
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          en.customEnabled = true;
+          en.setupDone = true;
+          en.setupSkipped = false;
+          if (rec.placeholder) en.placeholder = rec.placeholder;
+          if (Array.isArray(rec.genMessages)) en.genMessages = rec.genMessages;
+          saveStore(st);
+          playSfx("save");
+        } catch {
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          en.setupDone = true;
+          en.setupSkipped = false;
+          saveStore(st);
         }
+        applyInputPlaceholder();
+        renderMemoryWidget();
+        introStep = 4;
+        renderModal();
       };
 
-      stage.querySelector("#fsb_s3_finish").onclick = () => {
+      stage.querySelector("#fsb_s3_skip").onclick = () => {
         const st = loadStore();
         const en = getCharEntry(st, selectedKey);
-        en.customEnabled = true;
         en.setupDone = true;
         en.setupSkipped = false;
-        en.placeholder = stage.querySelector("#fsb_s3_ph").value.trim();
-        en.genMessages = stage
-          .querySelector("#fsb_s3_gen")
-          .value.split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean);
         saveStore(st);
         playSfx("save");
         applyInputPlaceholder();
@@ -2450,24 +2429,34 @@ async function openScrapbookModal(initialTab = "cards") {
       stage.innerHTML = `
         <div class="fsb_vn_top">
           <span class="fsb_vn_badge">COMPLETE · 루트 오픈!</span>
-          <span>${escapeHtml(displayName)}</span>
+          <span class="fsb_vn_hearts">${hearts}</span>
         </div>
         <div class="fsb_vn_portrait_box">
-          <div class="fsb_vn_sprite_frame">
+          <div class="fsb_vn_sprite_frame fsb_bounce">
             ${visualUrl ? `<img class="${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : "💌"}
           </div>
         </div>
         <div class="fsb_vn_dialogue">
           <div class="fsb_vn_speaker">${escapeHtml(displayName)}</div>
-          <div>준비가 끝났어요! 이제 채팅방에서 마음에 남는 대사 옆 <b>💌 버튼</b>을 누르면, 나만의 레트로 포토카드로 차곡차곡 모입니다.</div>
+          <div id="fsb_tw_text"></div>
         </div>
         <div class="fsb_vn_choices">
-          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s4_cards">▶ 📸 포토카드첩 보러 가기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s4_cards">▶ 📸 포토카드 보관함 열기</button>
+          <button type="button" class="menu_button fsb_vn_choice_btn" id="fsb_s4_custom">▶ 👾 도트 인형 직접 꾸미러 가기</button>
         </div>
       `;
+      runTypewriter(
+        stage.querySelector("#fsb_tw_text"),
+        `"준비는 다 끝났어. 이제부터 네가 남기는 모든 순간을 내가 기억할게."`
+      );
       stage.querySelector("#fsb_s4_cards").onclick = () => {
         playSfx("blip");
         activeTab = "cards";
+        renderModal();
+      };
+      stage.querySelector("#fsb_s4_custom").onclick = () => {
+        playSfx("blip");
+        activeTab = "custom";
         renderModal();
       };
     }
