@@ -2200,14 +2200,19 @@ async function previewPhotocardPng(entry, scrap, themeName = "retro") {
 
 /* ==================== 사진 크게 보기 라이트박스 ==================== */
 
-async function openPhotoLightbox(charKey) {
+async function openPhotoLightbox(charKey, hostEl = null) {
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
   if (!entry) return;
   const photos = await getGalleryPhotos(charKey);
   const items = [];
   if (entry.avatar) {
-    items.push({ id: "", url: getThumbnailUrl("avatar", entry.avatar), label: "기본 프사" });
+    items.push({
+      id: "",
+      url: `/characters/${encodeURIComponent(entry.avatar)}`,
+      fallbackUrl: getThumbnailUrl("avatar", entry.avatar),
+      label: "기본 프사",
+    });
   }
   photos.forEach((p, idx) => {
     items.push({ id: p.id, url: p.dataUrl, label: `갤러리 ${idx + 1} / ${photos.length}` });
@@ -2224,7 +2229,8 @@ async function openPhotoLightbox(charKey) {
   const overlay = document.createElement("div");
   overlay.className = "fsb_lightbox";
 
-  const close = () => {
+  const close = (e) => {
+    if (e) e.stopPropagation();
     playSfx("blip");
     document.removeEventListener("keydown", onKey);
     overlay.remove();
@@ -2246,6 +2252,13 @@ async function openPhotoLightbox(charKey) {
         </div>
       </div>
     `;
+    const imgEl = overlay.querySelector(".fsb_lightbox_img");
+    if (imgEl && it.fallbackUrl) {
+      imgEl.onerror = () => {
+        if (imgEl.src !== it.fallbackUrl) imgEl.src = it.fallbackUrl;
+      };
+    }
+    overlay.querySelector(".fsb_lightbox_inner").onclick = (e) => e.stopPropagation();
     overlay.querySelector("#fsb_lb_close").onclick = close;
     const prevBtn = overlay.querySelector("#fsb_lb_prev");
     const nextBtn = overlay.querySelector("#fsb_lb_next");
@@ -2281,10 +2294,14 @@ async function openPhotoLightbox(charKey) {
   };
 
   overlay.onclick = (e) => {
-    if (e.target === overlay) close();
+    e.stopPropagation();
+    if (e.target === overlay) close(e);
   };
+  overlay.onmousedown = (e) => e.stopPropagation();
+  overlay.onpointerdown = (e) => e.stopPropagation();
   document.addEventListener("keydown", onKey);
-  document.body.appendChild(overlay);
+  const mountTarget = (hostEl && hostEl.closest("dialog, .popup")) || document.querySelector("dialog[open], .popup:last-of-type") || document.body;
+  mountTarget.appendChild(overlay);
   render();
 }
 
@@ -2495,7 +2512,10 @@ async function openScrapbookModal(initialTab = "cards") {
     const avatarEl = modal.querySelector(".fsb_char_avatar");
     if (avatarEl) {
       avatarEl.title = "클릭하면 사진을 크게 볼 수 있어요!";
-      avatarEl.onclick = () => openPhotoLightbox(selectedKey);
+      avatarEl.onclick = (e) => {
+        e.stopPropagation();
+        openPhotoLightbox(selectedKey, modal);
+      };
     }
     const wBtnEl = modal.querySelector("#fsb_modal_whisper_btn");
     if (wBtnEl) wBtnEl.onclick = triggerWhisper;
@@ -2977,8 +2997,9 @@ async function openScrapbookModal(initialTab = "cards") {
       renderModal();
     };
 
-    body.querySelector("#fsb_gal_preview_zoom").onclick = () => {
-      openPhotoLightbox(selectedKey);
+    body.querySelector("#fsb_gal_preview_zoom").onclick = (e) => {
+      e.stopPropagation();
+      openPhotoLightbox(selectedKey, modal);
     };
     body.querySelector("#fsb_p_default").onclick = () => {
       playSfx("blip");
