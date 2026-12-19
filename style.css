@@ -284,10 +284,29 @@ dialog:has(.fsb_fullscreen) {
   gap: 12px;
   padding: 16px;
   border-radius: 12px;
-  background: linear-gradient(180deg, rgba(32, 24, 46, 0.92), rgba(20, 16, 28, 0.96));
-  border: 3px solid rgba(255, 175, 210, 0.58);
+  background: linear-gradient(180deg, rgba(32, 24, 46, 0.96), rgba(20, 16, 28, 0.98));
+  border: 3px solid rgba(255, 175, 210, 0.65);
   box-shadow: 0 5px 0 rgba(0, 0, 0, 0.4);
   color: #fdf6fa;
+}
+.fsb_vn_stage input.text_pole,
+.fsb_vn_stage textarea.text_pole {
+  background: rgba(255, 255, 255, 0.95) !important;
+  color: #1f1829 !important;
+  border: 2px solid #ffb8d6 !important;
+  font-weight: 500;
+}
+.fsb_vn_stage input.text_pole::placeholder,
+.fsb_vn_stage textarea.text_pole::placeholder {
+  color: #7c6f85 !important;
+}
+.fsb_vn_stage .menu_button {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 195, 220, 0.5) !important;
+}
+.fsb_vn_stage .menu_button:hover {
+  background: rgba(255, 140, 185, 0.34) !important;
 }
 .fsb_vn_top {
   display: flex;

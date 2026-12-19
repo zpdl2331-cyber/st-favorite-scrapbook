@@ -54,14 +54,16 @@ const CHIBI_EYE_COLORS = [
 
 const CHIBI_HAIR_STYLES = [
   { id: "short", name: "덮머" },
-  { id: "slick", name: "올백·가르마" },
+  { id: "slick", name: "포마드·올백" },
   { id: "long", name: "장발" },
   { id: "wavy", name: "웨이브" },
   { id: "ponytail", name: "포니테일" },
 ];
 
 const CHIBI_OUTFITS = [
+  { id: "threepiece", name: "쓰리피스 수트" },
   { id: "suit", name: "블랙 수트" },
+  { id: "military", name: "전술 군복" },
   { id: "vest", name: "셔츠·조끼" },
   { id: "coat", name: "코트" },
   { id: "hoodie", name: "후드" },
@@ -74,6 +76,9 @@ const CHIBI_PROPS = [
   { id: "rose", name: "🌹 장미" },
   { id: "glasses", name: "👓 안경" },
   { id: "cat", name: "🐱 고양이귀" },
+  { id: "wolf", name: "🐺 늑대귀" },
+  { id: "dog", name: "🐶 강아지귀" },
+  { id: "skull", name: "💀 해골마스크" },
   { id: "smoke", name: "🚬 담배" },
 ];
 
@@ -235,7 +240,7 @@ function loadImgFromSrc(src) {
   });
 }
 
-async function pixelateImageToDataUrl(srcOrFile, pixelSize = 40) {
+async function pixelateImageToDataUrl(srcOrFile, pixelSize = 32) {
   let src = "";
   let revoke = false;
   if (srcOrFile instanceof File || srcOrFile instanceof Blob) {
@@ -249,29 +254,62 @@ async function pixelateImageToDataUrl(srcOrFile, pixelSize = 40) {
   if (revoke) URL.revokeObjectURL(src);
   if (!img) throw new Error("이미지를 불러오지 못했습니다.");
 
-  // 중앙 정사각형 크롭
+  // 상반신/얼굴 중심 크롭 (위쪽 중심 살짝 반영)
   const minSide = Math.min(img.width, img.height);
   const sx = (img.width - minSide) / 2;
-  const sy = (img.height - minSide) / 2;
+  const sy = Math.max(0, (img.height - minSide) * 0.25);
 
   const small = document.createElement("canvas");
   small.width = pixelSize;
   small.height = pixelSize;
   const sctx = small.getContext("2d");
   sctx.imageSmoothingEnabled = true;
+  sctx.imageSmoothingQuality = "medium";
   sctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, pixelSize, pixelSize);
 
-  // 레트로 게임 팔레트 느낌의 색상 양자화 + 약한 대비 보정
+  // 4x4 Bayer 디더링 + 고대비 레트로 팔레트 양자화 (화질구지 방지, 선명한 도트감!)
+  const bayer = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5],
+  ];
   const imgData = sctx.getImageData(0, 0, pixelSize, pixelSize);
   const d = imgData.data;
-  const step = 28;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 20) continue;
-    d[i] = Math.min(255, Math.max(0, Math.round(((d[i] - 128) * 1.12 + 128) / step) * step));
-    d[i + 1] = Math.min(255, Math.max(0, Math.round(((d[i + 1] - 128) * 1.12 + 128) / step) * step));
-    d[i + 2] = Math.min(255, Math.max(0, Math.round(((d[i + 2] - 128) * 1.12 + 128) / step) * step));
+  const levels = 5;
+  const step = 255 / levels;
+
+  for (let y = 0; y < pixelSize; y++) {
+    for (let x = 0; x < pixelSize; x++) {
+      const i = (y * pixelSize + x) * 4;
+      if (d[i + 3] < 20) continue;
+
+      let r = d[i];
+      let g = d[i + 1];
+      let b = d[i + 2];
+
+      // 채도 & 대비 강화
+      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = gray + (r - gray) * 1.22;
+      g = gray + (g - gray) * 1.22;
+      b = gray + (b - gray) * 1.22;
+
+      r = (r - 128) * 1.24 + 128;
+      g = (g - 128) * 1.24 + 128;
+      b = (b - 128) * 1.24 + 128;
+
+      const threshold = (bayer[y % 4][x % 4] / 16 - 0.5) * (step * 0.65);
+      d[i] = Math.min(255, Math.max(0, Math.round((r + threshold) / step) * step));
+      d[i + 1] = Math.min(255, Math.max(0, Math.round((g + threshold) / step) * step));
+      d[i + 2] = Math.min(255, Math.max(0, Math.round((b + threshold) / step) * step));
+    }
   }
   sctx.putImageData(imgData, 0, 0);
+
+  // 도트 1px 내부 테두리
+  sctx.strokeStyle = "#181224";
+  sctx.lineWidth = 2;
+  sctx.strokeRect(0, 0, pixelSize, pixelSize);
 
   const out = document.createElement("canvas");
   out.width = 160;
@@ -288,7 +326,7 @@ function renderChibiToDataUrl(cfg = {}) {
   const hair = CHIBI_HAIR_COLORS.find((x) => x.id === c.hairColor) || CHIBI_HAIR_COLORS[0];
   const eye = CHIBI_EYE_COLORS.find((x) => x.id === c.eyeColor) || CHIBI_EYE_COLORS[0];
 
-  const G = 24;
+  const G = 32;
   const grid = Array.from({ length: G }, () => Array(G).fill(null));
   const px = (x, y, col) => {
     if (x >= 0 && x < G && y >= 0 && y < G && col) grid[y][x] = col;
@@ -299,149 +337,217 @@ function renderChibiToDataUrl(cfg = {}) {
     }
   };
 
-  const OUT = "#181420";
+  const OUT = "#16121e";
 
-  // 뒷머리 (장발/웨이브/포니테일)
+  // 1. 뒷머리
   if (c.hairStyle === "long" || c.hairStyle === "wavy") {
-    rect(5, 6, 14, 13, hair.shade);
-    rect(6, 7, 12, 11, hair.base);
+    rect(8, 8, 16, 17, hair.shade);
+    rect(9, 9, 14, 15, hair.base);
     if (c.hairStyle === "wavy") {
-      px(5, 16, hair.base);
-      px(18, 16, hair.base);
-      px(4, 18, hair.shade);
-      px(19, 18, hair.shade);
+      rect(7, 17, 2, 7, hair.base);
+      rect(23, 17, 2, 7, hair.base);
+      px(6, 22, hair.shade);
+      px(25, 22, hair.shade);
     }
   } else if (c.hairStyle === "ponytail") {
-    rect(16, 7, 3, 9, hair.shade);
-    rect(17, 8, 2, 7, hair.base);
+    rect(22, 9, 4, 12, hair.shade);
+    rect(23, 10, 3, 10, hair.base);
+    rect(21, 10, 2, 2, "#d88ba8");
   }
 
-  // 몸통 & 의상 (y: 16..22)
-  if (c.outfit === "suit" || c.outfit === "coat") {
-    const main = c.outfit === "coat" ? "#4f3e38" : "#262834";
-    const dark = c.outfit === "coat" ? "#352824" : "#171822";
-    rect(7, 16, 10, 6, main);
-    rect(8, 16, 8, 1, dark);
-    // 흰 셔츠 V넥 & 넥타이
-    rect(10, 16, 4, 4, "#f4f2f7");
-    rect(11, 17, 2, 4, c.outfit === "coat" ? "#8c333a" : "#9c3b4c");
-    rect(7, 17, 2, 5, dark);
-    rect(15, 17, 2, 5, dark);
+  // 2. 몸통 & 의상 (y: 19..29)
+  if (c.outfit === "threepiece") {
+    // 바론 스타일 쓰리피스 수트
+    rect(9, 20, 14, 9, "#1d1e28"); // 자켓 외곽
+    rect(10, 20, 12, 9, "#272936"); // 자켓
+    rect(12, 20, 8, 8, "#3a3d4f"); // 베스트(조끼)
+    rect(14, 20, 4, 4, "#f4f2f7"); // 흰 셔츠 V존
+    rect(15, 20, 2, 6, "#8c2b3b"); // 버건디 넥타이
+    px(11, 23, "#e8d292"); // 포켓 스퀘어/핀
+    px(14, 25, "#d8b468"); // 조끼 단추
+    px(14, 27, "#d8b468");
+    rect(9, 21, 2, 7, "#1b1c26");
+    rect(21, 21, 2, 7, "#1b1c26");
+  } else if (c.outfit === "suit") {
+    rect(9, 20, 14, 9, "#232530");
+    rect(13, 20, 6, 6, "#f4f2f7");
+    rect(15, 21, 2, 5, "#2d3242");
+    rect(9, 21, 2, 7, "#181a22");
+    rect(21, 21, 2, 7, "#181a22");
+  } else if (c.outfit === "military") {
+    // 콜오브듀티 전술 군복
+    rect(9, 20, 14, 9, "#3b4236"); // 전술 자켓 베이스
+    rect(13, 19, 6, 3, "#222428"); // 블랙 목폴라
+    rect(10, 21, 12, 7, "#2c302b"); // 전술 플레이트 캐리어(조끼)
+    rect(11, 22, 3, 2, "#464d42"); // 파우치 1
+    rect(18, 22, 3, 2, "#464d42"); // 파우치 2
+    rect(11, 25, 4, 3, "#3c4238"); // 탄창 파우치
+    rect(17, 25, 4, 3, "#3c4238");
+    rect(9, 20, 3, 2, "#515948"); // 어깨 견장
+    rect(20, 20, 3, 2, "#515948");
+  } else if (c.outfit === "coat") {
+    rect(9, 20, 14, 9, "#5c463d");
+    rect(12, 20, 8, 8, "#22242c");
+    rect(14, 20, 4, 4, "#f0eef4");
+    rect(10, 21, 2, 7, "#45332c");
+    rect(20, 21, 2, 7, "#45332c");
   } else if (c.outfit === "vest") {
-    rect(7, 16, 10, 6, "#f2eff6");
-    rect(8, 17, 8, 5, "#424b66");
-    rect(10, 16, 4, 2, "#f2eff6");
-    rect(11, 18, 2, 4, "#2c3245");
+    rect(9, 20, 14, 9, "#f3f0f6");
+    rect(11, 21, 10, 8, "#3e4866");
+    rect(14, 20, 4, 2, "#f3f0f6");
+    rect(15, 21, 2, 6, "#252b3d");
   } else if (c.outfit === "hoodie") {
-    rect(6, 16, 12, 6, "#58688a");
-    rect(8, 17, 8, 5, "#6b7da3");
-    rect(9, 16, 6, 2, "#424f6b");
-    px(10, 18, "#e6eaf2");
-    px(13, 18, "#e6eaf2");
+    rect(8, 20, 16, 9, "#4e5d7e");
+    rect(10, 21, 12, 8, "#62749c");
+    rect(11, 19, 10, 3, "#43506d");
+    px(13, 22, "#eef2fa");
+    px(18, 22, "#eef2fa");
   } else {
-    // cardigan
-    rect(7, 16, 10, 6, "#b56a7c");
-    rect(10, 16, 4, 6, "#fff5f7");
-    px(11, 18, "#d494a4");
-    px(11, 20, "#d494a4");
+    rect(9, 20, 14, 9, "#b86b7f");
+    rect(13, 20, 6, 9, "#fff5f8");
+    px(14, 22, "#d992a4");
+    px(14, 25, "#d992a4");
   }
 
   // 손
-  rect(6, 19, 2, 2, skin.base);
-  rect(16, 19, 2, 2, skin.base);
+  rect(8, 25, 2, 3, skin.base);
+  rect(22, 25, 2, 3, skin.base);
 
   // 목
-  rect(10, 14, 4, 2, skin.shade);
+  rect(14, 18, 4, 2, skin.shade);
 
-  // 얼굴형 (y: 6..14, x: 7..16)
-  rect(7, 6, 10, 8, skin.base);
-  rect(8, 14, 8, 1, skin.shade);
-  px(6, 9, skin.shade);
-  px(6, 10, skin.shade);
-  px(17, 9, skin.shade);
-  px(17, 10, skin.shade);
+  // 3. 얼굴형 (x: 10..21, y: 7..17)
+  rect(10, 7, 12, 10, skin.base);
+  rect(11, 17, 10, 1, skin.shade);
+  // 턱 쉐딩 & 귀
+  px(9, 12, skin.shade);
+  px(9, 13, skin.shade);
+  px(22, 12, skin.shade);
+  px(22, 13, skin.shade);
 
-  // 볼터치 (살짝)
-  px(8, 12, "#f29ca8");
-  px(15, 12, "#f29ca8");
-
-  // 눈
-  if (c.eyeMood === "sweet") {
-    rect(8, 10, 2, 2, eye.color);
-    rect(14, 10, 2, 2, eye.color);
-    px(8, 10, "#ffffff");
-    px(14, 10, "#ffffff");
+  // 4. 눈 & 눈썹 (32x32 핵심 업그레이드!)
+  if (c.eyeMood === "cool") {
+    // 날카로운 사선 눈썹
+    px(11, 10, hair.shade);
+    px(12, 10, hair.shade);
+    px(13, 11, hair.shade);
+    px(20, 10, hair.shade);
+    px(19, 10, hair.shade);
+    px(18, 11, hair.shade);
+    // 시크한 가로형 깊은 눈 (3x2) + 짙은 상단 아이라인
+    rect(11, 12, 3, 1, OUT);
+    rect(18, 12, 3, 1, OUT);
+    rect(11, 13, 3, 2, eye.color);
+    rect(18, 13, 3, 2, eye.color);
+    px(11, 13, "#ffffff"); // 작은 눈동자 빛
+    px(18, 13, "#ffffff");
+    // 턱/광대 미세 쉐딩 (볼터치 X)
+    px(11, 16, skin.shade);
+    px(20, 16, skin.shade);
   } else {
-    // cool
-    rect(8, 10, 2, 2, eye.color);
-    rect(14, 10, 2, 2, eye.color);
-    px(8, 9, OUT);
-    px(9, 9, OUT);
-    px(14, 9, OUT);
-    px(15, 9, OUT);
-    px(9, 10, "#ffffff");
-    px(15, 10, "#ffffff");
+    // 다정하고 부드러운 눈썹
+    rect(11, 10, 3, 1, hair.shade);
+    rect(18, 10, 3, 1, hair.shade);
+    // 동글 초롱초롱한 눈
+    rect(11, 12, 3, 3, eye.color);
+    rect(18, 12, 3, 3, eye.color);
+    px(11, 12, "#ffffff");
+    px(18, 12, "#ffffff");
+    px(13, 14, "#ffffff");
+    px(20, 14, "#ffffff");
+    // 은은한 볼터치
+    px(10, 15, "#f29aa8");
+    px(21, 15, "#f29aa8");
   }
 
   // 입
-  px(11, 13, skin.shade);
-  px(12, 13, skin.shade);
+  px(15, 16, skin.shade);
+  px(16, 16, skin.shade);
 
-  // 머리카락 윗부분 & 앞머리
-  rect(7, 3, 10, 4, hair.base);
-  rect(6, 4, 12, 3, hair.base);
-  rect(8, 4, 8, 1, hair.hi);
+  // 해골 마스크 (고스트용 소품!)
+  if (c.prop === "skull") {
+    rect(10, 14, 12, 4, "#24242b");
+    rect(12, 15, 8, 2, "#e8e8ee"); // 해골 이빨/하관
+    px(13, 16, "#24242b");
+    px(15, 16, "#24242b");
+    px(17, 16, "#24242b");
+    px(19, 16, "#24242b");
+  }
 
+  // 5. 머리카락 윗부분 & 스타일
   if (c.hairStyle === "slick") {
-    rect(6, 5, 2, 5, hair.shade);
-    rect(16, 5, 2, 5, hair.shade);
-    rect(10, 5, 4, 2, hair.hi);
-    px(9, 6, hair.base);
+    // 포마드·올백: 이마 시원하게 드러내고 뒤로 넘긴 입체 볼륨!
+    rect(10, 4, 12, 4, hair.base);
+    rect(11, 3, 10, 2, hair.base);
+    rect(12, 4, 7, 1, hair.hi); // 포마드 광택
+    rect(13, 5, 6, 1, hair.hi);
+    // M자/이마 라인 살짝
+    rect(9, 6, 2, 6, hair.shade);
+    rect(21, 6, 2, 6, hair.shade);
+    px(11, 7, hair.base);
+    px(20, 7, hair.base);
+    px(15, 7, hair.shade); // 살짝 내린 잔머리 1가닥 포인트
   } else {
-    // 앞머리
-    rect(6, 5, 2, 6, hair.base);
-    rect(16, 5, 2, 6, hair.base);
-    rect(8, 6, 3, 3, hair.base);
-    rect(12, 6, 4, 2, hair.base);
-    px(10, 8, hair.shade);
-    px(14, 8, hair.base);
+    // 기본 덮머·장발·웨이브·포니테일 앞머리
+    rect(9, 4, 14, 4, hair.base);
+    rect(10, 3, 12, 2, hair.base);
+    rect(11, 5, 10, 1, hair.hi);
+    // 구레나룻
+    rect(9, 7, 2, 7, hair.base);
+    rect(21, 7, 2, 7, hair.base);
+    // 앞머리 결
+    rect(10, 7, 4, 4, hair.base);
+    rect(15, 7, 3, 3, hair.base);
+    rect(18, 7, 4, 4, hair.base);
+    px(13, 10, hair.shade);
+    px(16, 9, hair.shade);
+    px(19, 10, hair.shade);
   }
 
-  // 소품
+  // 6. 소품·귀
   if (c.prop === "glasses") {
-    rect(7, 9, 4, 3, null);
-    for (const gx of [7, 13]) {
-      px(gx, 9, "#d8c49a");
-      px(gx + 1, 9, "#d8c49a");
-      px(gx + 2, 9, "#d8c49a");
-      px(gx, 12, "#d8c49a");
-      px(gx + 1, 12, "#d8c49a");
-      px(gx + 2, 12, "#d8c49a");
+    for (const gx of [10, 17]) {
+      rect(gx, 11, 5, 1, "#d8c49a");
+      rect(gx, 15, 5, 1, "#d8c49a");
+      rect(gx, 11, 1, 5, "#d8c49a");
+      rect(gx + 4, 11, 1, 5, "#d8c49a");
     }
-    px(11, 10, "#d8c49a");
-    px(12, 10, "#d8c49a");
+    rect(15, 12, 2, 1, "#d8c49a");
   } else if (c.prop === "cat") {
-    rect(6, 1, 3, 3, hair.base);
-    rect(15, 1, 3, 3, hair.base);
-    px(7, 2, "#f29ca8");
-    px(16, 2, "#f29ca8");
+    rect(9, 1, 3, 3, hair.base);
+    rect(20, 1, 3, 3, hair.base);
+    px(10, 2, "#f29ca8");
+    px(21, 2, "#f29ca8");
+  } else if (c.prop === "wolf") {
+    // 늑대귀 (뾰족하고 큼직한 귀)
+    rect(8, 0, 4, 4, hair.shade);
+    rect(9, 1, 3, 3, hair.base);
+    px(10, 2, "#d8c4d0");
+    rect(20, 0, 4, 4, hair.shade);
+    rect(20, 1, 3, 3, hair.base);
+    px(21, 2, "#d8c4d0");
+  } else if (c.prop === "dog") {
+    // 강아지귀 (축 처진 댕댕이귀)
+    rect(7, 6, 3, 6, hair.shade);
+    rect(7, 7, 2, 5, hair.base);
+    rect(22, 6, 3, 6, hair.shade);
+    rect(23, 7, 2, 5, hair.base);
   } else if (c.prop === "whiskey") {
-    rect(17, 17, 3, 3, "#d8ecff");
-    rect(17, 18, 3, 2, "#c87b32");
+    rect(23, 22, 4, 4, "#d8ecff");
+    rect(23, 24, 4, 2, "#c87b32");
+    px(24, 23, "#ffffff");
   } else if (c.prop === "rose") {
-    px(17, 16, "#d9364e");
-    px(18, 16, "#ff5972");
-    px(17, 17, "#b5243a");
-    rect(17, 18, 1, 3, "#499455");
+    rect(23, 21, 3, 2, "#d9364e");
+    px(24, 21, "#ff6b82");
+    rect(24, 23, 1, 4, "#499455");
   } else if (c.prop === "smoke") {
-    px(13, 13, "#f4f2f7");
-    px(14, 13, "#f4f2f7");
-    px(15, 13, "#ff7b3b");
-    px(16, 11, "rgba(220,225,240,0.65)");
-    px(15, 9, "rgba(220,225,240,0.4)");
+    rect(17, 16, 4, 1, "#f4f2f7");
+    px(21, 16, "#ff7b3b");
+    px(22, 14, "#d8dce8");
+    px(21, 12, "#b8bfd4");
   }
 
-  // 외곽선 자동 생성 (투명 픽셀과 인접한 색 픽셀 주변)
+  // 외곽선 자동 생성
   const finalGrid = grid.map((row) => [...row]);
   const dirs = [
     [1, 0],
@@ -461,7 +567,7 @@ function renderChibiToDataUrl(cfg = {}) {
     }
   }
 
-  const scale = 7;
+  const scale = 5;
   const canvas = document.createElement("canvas");
   canvas.width = G * scale;
   canvas.height = G * scale;
@@ -559,8 +665,8 @@ async function aiRecommendAll(charKey) {
     `- hairStyle: short | slick | long | wavy | ponytail`,
     `- eyeColor: dark | blue | red | green | gold | violet`,
     `- eyeMood: cool | sweet`,
-    `- outfit: suit | vest | coat | hoodie | cardigan`,
-    `- prop: none | whiskey | rose | glasses | cat | smoke`,
+    `- outfit: threepiece | suit | military | vest | coat | hoodie | cardigan`,
+    `- prop: none | whiskey | rose | glasses | cat | wolf | dog | skull | smoke`,
     "",
     "반드시 아래 JSON 형식만 출력하세요(코드블록 금지):",
     "{",
