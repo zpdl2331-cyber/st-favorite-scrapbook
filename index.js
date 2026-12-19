@@ -2457,6 +2457,9 @@ async function openScrapbookModal(initialTab = "cards") {
   let searchQuery = "";
   let isFullscreen = false;
   let modalTalkOpen = false;
+  const openTimelineMonths = new Set();
+  const openTimelineDays = new Set();
+  let timelineInitKey = "";
 
   const modal = document.createElement("div");
   modal.className = "fsb_modal";
@@ -2816,21 +2819,88 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
       `;
     } else {
+      // 월별 -> 일별 2단 그룹핑 (가장 최신 월·일만 기본 펼침)
+      const monthMap = new Map();
+      for (const tl of timeline) {
+        const dt = new Date(tl.ts || Date.now());
+        const y = dt.getFullYear();
+        const m = dt.getMonth() + 1;
+        const d = dt.getDate();
+        const mKey = `${y}-${String(m).padStart(2, "0")}`;
+        const dKey = `${mKey}-${String(d).padStart(2, "0")}`;
+        if (!monthMap.has(mKey)) {
+          monthMap.set(mKey, { mKey, label: `${y}년 ${m}월`, total: 0, days: new Map() });
+        }
+        const mObj = monthMap.get(mKey);
+        mObj.total += 1;
+        if (!mObj.days.has(dKey)) {
+          mObj.days.set(dKey, { dKey, label: `${m}월 ${d}일`, items: [] });
+        }
+        mObj.days.get(dKey).items.push(tl);
+      }
+
+      if (timelineInitKey !== selectedKey && timeline.length > 0) {
+        timelineInitKey = selectedKey;
+        openTimelineMonths.clear();
+        openTimelineDays.clear();
+        const firstMonth = monthMap.values().next().value;
+        if (firstMonth) {
+          openTimelineMonths.add(firstMonth.mKey);
+          const firstDay = firstMonth.days.values().next().value;
+          if (firstDay) openTimelineDays.add(firstDay.dKey);
+        }
+      }
+
       subBodyHtml = `
         <div class="fsb_section_box">
           <b>🎬 우리의 여정 연대기 (${timeline.length})</b>
           ${
             timeline.length === 0
               ? `<div class="fsb_hint">아직 기록된 여정이 없습니다.</div>`
-              : timeline
-                  .slice(0, 30)
-                  .map(
-                    (tl) => `
-                  <div class="fsb-timeline-item">
-                    <div style="font-size:0.8em;opacity:0.8;">${formatDateKo(tl.ts)} · <b>${escapeHtml(tl.label)}</b></div>
-                    <div style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(tl.text.length > 140 ? tl.text.slice(0, 140) + "…" : tl.text)}</div>
-                  </div>`
-                  )
+              : Array.from(monthMap.values())
+                  .map((mObj) => {
+                    const mOpen = openTimelineMonths.has(mObj.mKey);
+                    return `
+                      <div class="fsb-tl-month">
+                        <button type="button" class="fsb-tl-month-head" data-tl-month="${mObj.mKey}">
+                          <span>📅 ${escapeHtml(mObj.label)} (${mObj.total})</span>
+                          <span>${mOpen ? "▲" : "▼"}</span>
+                        </button>
+                        ${
+                          mOpen
+                            ? `<div class="fsb-tl-month-body">
+                                ${Array.from(mObj.days.values())
+                                  .map((dObj) => {
+                                    const dOpen = openTimelineDays.has(dObj.dKey);
+                                    return `
+                                      <div class="fsb-tl-day">
+                                        <button type="button" class="fsb-tl-day-head" data-tl-day="${dObj.dKey}">
+                                          <span>📆 ${escapeHtml(dObj.label)} (${dObj.items.length})</span>
+                                          <span>${dOpen ? "▲" : "▼"}</span>
+                                        </button>
+                                        ${
+                                          dOpen
+                                            ? `<div class="fsb-tl-day-body">
+                                                ${dObj.items
+                                                  .map(
+                                                    (tl) => `
+                                                      <div class="fsb-timeline-item">
+                                                        <div style="font-size:0.78em;opacity:0.78;"><b>${escapeHtml(tl.label)}</b></div>
+                                                        <div style="white-space:pre-wrap;word-break:break-word;font-size:0.9em;">${escapeHtml(tl.text.length > 160 ? tl.text.slice(0, 160) + "…" : tl.text)}</div>
+                                                      </div>`
+                                                  )
+                                                  .join("")}
+                                              </div>`
+                                            : ""
+                                        }
+                                      </div>`;
+                                  })
+                                  .join("")}
+                              </div>`
+                            : ""
+                        }
+                      </div>`;
+                  })
                   .join("")
           }
         </div>
@@ -2850,6 +2920,24 @@ async function openScrapbookModal(initialTab = "cards") {
       btn.onclick = () => {
         playSfx("flip");
         diarySubTab = btn.getAttribute("data-dsub");
+        renderModal();
+      };
+    });
+    body.querySelectorAll("[data-tl-month]").forEach((btn) => {
+      btn.onclick = () => {
+        playSfx("flip");
+        const k = btn.getAttribute("data-tl-month");
+        if (openTimelineMonths.has(k)) openTimelineMonths.delete(k);
+        else openTimelineMonths.add(k);
+        renderModal();
+      };
+    });
+    body.querySelectorAll("[data-tl-day]").forEach((btn) => {
+      btn.onclick = () => {
+        playSfx("flip");
+        const k = btn.getAttribute("data-tl-day");
+        if (openTimelineDays.has(k)) openTimelineDays.delete(k);
+        else openTimelineDays.add(k);
         renderModal();
       };
     });

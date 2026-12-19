@@ -1332,6 +1332,58 @@ dialog:has(.fsb_fullscreen) {
   font-size: 0.88em;
 }
 
+.fsb-tl-month {
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.22));
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.05);
+}
+.fsb-tl-month-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 11px;
+  border: none;
+  background: rgba(255, 140, 185, 0.14);
+  color: inherit;
+  font-weight: 700;
+  font-size: 0.9em;
+  cursor: pointer;
+  text-align: left;
+}
+.fsb-tl-month-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+.fsb-tl-day {
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.18));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.fsb-tl-day-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border: none;
+  background: rgba(128, 128, 128, 0.1);
+  color: inherit;
+  font-weight: 600;
+  font-size: 0.85em;
+  cursor: pointer;
+  text-align: left;
+}
+.fsb-tl-day-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+}
+
 @media (max-width: 640px) {
   .fsb_modal {
     gap: 8px;
