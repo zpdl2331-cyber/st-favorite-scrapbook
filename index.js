@@ -966,6 +966,30 @@ async function generatePovMirror(charKey, mesid) {
   return await callProfileAI([{ role: "user", content: prompt }], 4096, povProf);
 }
 
+async function summarizePovMeta(displayName, povText) {
+  if (!povText) return { summary: "", tags: [] };
+  const prompt = [
+    `아래는 '${displayName}'의 1인칭 속마음 외전입니다. 나중에 목록에서 한눈에 알아볼 수 있게 JSON으로만 요약하세요.`,
+    "1) summary: 당시 상황과 감정이 드러나는 짧은 한 줄 제목/상황 (25자 이내)",
+    "2) tags: 어울리는 #태그 2~3개 배열 (예: [\"#새벽\",\"#속마음\",\"#설렘\"])",
+    '반드시 JSON만 출력: {"summary":"...","tags":["#태그1","#태그2"]}',
+    "",
+    povText.slice(0, 1200),
+  ].join("\n");
+  try {
+    const raw = await callProfileAI([{ role: "user", content: prompt }], 140);
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (!m) return { summary: "", tags: [] };
+    const parsed = JSON.parse(m[0]);
+    const tags = Array.isArray(parsed.tags)
+      ? parsed.tags.map((t) => (String(t).startsWith("#") ? String(t).trim() : `#${String(t).trim()}`)).filter(Boolean).slice(0, 4)
+      : [];
+    return { summary: String(parsed.summary || "").trim(), tags };
+  } catch {
+    return { summary: "", tags: [] };
+  }
+}
+
 async function generateDiaryOrLetter(charKey, kind = "diary") {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
@@ -1804,17 +1828,40 @@ function injectMessageButtons() {
   });
 }
 
-async function showPovResultPopup(charKey, displayName, mesid, initialText) {
+async function showPovResultPopup(charKey, displayName, mesid, initialText, initialMeta = null) {
   let generatedText = initialText || "";
+  let meta = initialMeta || { summary: "", tags: [] };
   const box = document.createElement("div");
   box.className = "fsb_pov_popup";
   box.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
       <b>🪞 ${escapeHtml(displayName)}의 1인칭 속마음 외전</b>
-      <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
+      <div class="fsb_btn_row">
+        <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_ai_meta">✨ 상황·태그 자동추천</button>
+        <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
+      </div>
+    </div>
+    <div class="fsb_pov_meta_inputs">
+      <input id="fsb_pov_summary" class="text_pole" type="text" placeholder="그때 상황 한 줄 (예: 새벽 침실, 잠든 옆을 지키던 순간)" value="${escapeHtml(meta.summary || "")}" />
+      <input id="fsb_pov_tags" class="text_pole" type="text" placeholder="태그 (예: #새벽 #속마음, 쉼표 구분)" value="${escapeHtml((meta.tags || []).join(" "))}" />
     </div>
     <div class="fsb_pov_popup_body" id="fsb_pov_body">${escapeHtml(generatedText)}</div>
   `;
+
+  const sumInput = box.querySelector("#fsb_pov_summary");
+  const tagInput = box.querySelector("#fsb_pov_tags");
+
+  box.querySelector("#fsb_pov_ai_meta").onclick = async (e) => {
+    playSfx("blip");
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = "⏳ 추천 중...";
+    const res = await summarizePovMeta(displayName, generatedText);
+    if (res.summary && sumInput) sumInput.value = res.summary;
+    if (res.tags?.length && tagInput) tagInput.value = res.tags.join(" ");
+    btn.disabled = false;
+    btn.textContent = "✨ 상황·태그 자동추천";
+  };
 
   box.querySelector("#fsb_pov_regen").onclick = async (e) => {
     playSfx("blip");
@@ -1834,25 +1881,33 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText) {
   };
 
   const saveIt = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
-    okButton: "📖 일기·연대기에 소장하기",
+    okButton: "📖 1인칭 외전에 소장하기",
     cancelButton: "닫기",
     wide: true,
   });
 
   if (saveIt && generatedText) {
+    const summaryVal = sumInput?.value?.trim() || "";
+    const tagsVal = (tagInput?.value || "")
+      .split(/[,\s]+/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .map((t) => (t.startsWith("#") ? t : `#${t}`));
     const st = loadStore();
     const en = getCharEntry(st, charKey);
     en.diaries.unshift({
       id: `pov_${Date.now()}`,
       kind: "pov",
-      title: `🪞 ${displayName}의 1인칭 시점 외전`,
+      title: summaryVal || `${displayName}의 1인칭 시점 외전`,
+      summary: summaryVal,
+      tags: tagsVal,
       content: generatedText,
       turn: en.totalTurnsSeen,
       createdAt: Date.now(),
     });
     saveStore(st);
     playSfx("save");
-    toastr?.success?.("[일기·연대기]에 1인칭 외전을 소장했어요!");
+    toastr?.success?.("[일기·연대기 → 1인칭 외전]에 소장했어요!");
   }
 }
 
@@ -1871,11 +1926,13 @@ async function openPovMirrorPopup(mesid, btnEl) {
 
   try {
     const text = await generatePovMirror(charKey, mesid);
-    if (btnEl) btnEl.textContent = "🪞";
     if (!text) {
+      if (btnEl) btnEl.textContent = "🪞";
       toastr?.warning?.("외전 내용을 생성하지 못했습니다.");
       return;
     }
+    const meta = await summarizePovMeta(displayName, text);
+    if (btnEl) btnEl.textContent = "🪞";
     playSfx("save");
     if (typeof toastr !== "undefined") {
       toastr.success(
@@ -1884,11 +1941,11 @@ async function openPovMirrorPopup(mesid, btnEl) {
         {
           timeOut: 15000,
           extendedTimeOut: 5000,
-          onclick: () => showPovResultPopup(charKey, displayName, mesid, text),
+          onclick: () => showPovResultPopup(charKey, displayName, mesid, text, meta),
         }
       );
     } else {
-      showPovResultPopup(charKey, displayName, mesid, text);
+      showPovResultPopup(charKey, displayName, mesid, text, meta);
     }
   } catch (err) {
     if (btnEl) btnEl.textContent = "🪞";
@@ -3062,19 +3119,23 @@ async function openScrapbookModal(initialTab = "cards") {
 
     const renderEntryCard = (d) => {
       const isExp = expandedCards.has(d.id);
-      const isLong = (d.content || "").length > 150 || (d.content || "").split("\n").length > 4;
+      const cleanContent = String(d.content || "").trim();
+      const isLong = cleanContent.length > 130 || cleanContent.split("\n").length > 3;
       const icon = d.kind === "letter" ? "💌" : d.kind === "pov" ? "🪞" : "📖";
+      const cleanTitle = String(d.summary || d.title || "").replace(/^[🪞📖💌]\s*/u, "").trim();
       return `
-        <div class="fsb_photocard fsb_diary_card" data-did="${escapeHtml(d.id)}" style="padding:11px;">
+        <div class="fsb_photocard fsb_diary_card" data-did="${escapeHtml(d.id)}" style="padding:10px 11px;">
           <div class="fsb_card_top">
-            <b>${icon} ${escapeHtml(d.title)}</b>
+            <b>${icon} ${escapeHtml(cleanTitle)}</b>
             <span>LV.${d.turn || 0} · ${formatDateKo(d.createdAt)}</span>
           </div>
-          <div class="fsb_diary_content ${isLong && !isExp ? "compact" : ""}">${escapeHtml(d.content)}</div>
+          ${d.tags?.length ? `<div class="fsb_card_tags">${d.tags.map((t) => `<span class="fsb_card_tag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+          <div class="fsb_diary_content ${isLong && !isExp ? "compact" : ""}">${escapeHtml(cleanContent)}</div>
           ${d.giftLabel ? `<div class="fsb_card_memo" style="font-style:normal;">🎁 <b>함께 도착한 선물:</b> ${escapeHtml(d.giftLabel)}</div>` : ""}
           <div class="fsb_card_actions">
             <div class="fsb_card_actions_left">
               ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_toggle">${isExp ? "▲ 접기" : "▼ 펼치기"}</button>` : ""}
+              ${d.kind === "pov" ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_meta">🏷️ 상황·태그</button>` : ""}
             </div>
             <div class="fsb_card_actions_right">
               <button type="button" class="menu_button fsb_mini_btn fsb_d_del">🗑️</button>
@@ -3211,6 +3272,50 @@ async function openScrapbookModal(initialTab = "cards") {
           if (expandedCards.has(did)) expandedCards.delete(did);
           else expandedCards.add(did);
           renderModal();
+        };
+      }
+      const metaBtn = row.querySelector(".fsb_d_meta");
+      if (metaBtn) {
+        metaBtn.onclick = async () => {
+          playSfx("blip");
+          const cur = diaries.find((x) => x.id === did);
+          if (!cur) return;
+          const mBox = document.createElement("div");
+          mBox.style.cssText = "display:flex;flex-direction:column;gap:8px;text-align:left;";
+          mBox.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <b>🏷️ 상황 요약 &amp; 태그 편집</b>
+              <button type="button" class="menu_button fsb_mini_btn" id="fsb_dm_ai">✨ AI 자동 추천</button>
+            </div>
+            <input id="fsb_dm_sum" class="text_pole" type="text" placeholder="당시 상황 한 줄" value="${escapeHtml(cur.summary || "")}" />
+            <input id="fsb_dm_tags" class="text_pole" type="text" placeholder="태그 (예: #새벽 #속마음)" value="${escapeHtml((cur.tags || []).join(" "))}" />
+          `;
+          mBox.querySelector("#fsb_dm_ai").onclick = async (ev) => {
+            const b = ev.currentTarget;
+            b.disabled = true;
+            b.textContent = "⏳ 추천 중...";
+            const res = await summarizePovMeta(displayName, cur.content || "");
+            if (res.summary) mBox.querySelector("#fsb_dm_sum").value = res.summary;
+            if (res.tags?.length) mBox.querySelector("#fsb_dm_tags").value = res.tags.join(" ");
+            b.disabled = false;
+            b.textContent = "✨ AI 자동 추천";
+          };
+          const ok = await callGenericPopup(mBox, POPUP_TYPE.CONFIRM, "", { okButton: "저장", cancelButton: "취소" });
+          if (!ok) return;
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          const target = en.diaries.find((x) => x.id === did);
+          if (target) {
+            target.summary = mBox.querySelector("#fsb_dm_sum").value.trim();
+            if (target.summary) target.title = target.summary;
+            target.tags = mBox.querySelector("#fsb_dm_tags").value
+              .split(/[,\s]+/)
+              .map((t) => t.trim())
+              .filter(Boolean)
+              .map((t) => (t.startsWith("#") ? t : `#${t}`));
+            saveStore(st);
+            renderModal();
+          }
         };
       }
       row.querySelector(".fsb_d_del").onclick = () => {
@@ -3462,42 +3567,29 @@ async function openScrapbookModal(initialTab = "cards") {
       ${
         filtered.length === 0
           ? `<div class="fsb_empty_state">아직 간직한 순간이 없어요 💌<br/>채팅방에서 마음에 드는 말풍선 옆 <b>💌 버튼</b>을 눌러 첫 스크랩을 남겨보세요!</div>`
-          : `<div class="fsb_card_grid">
+          : `<div class="fsb_scrap_list">
               ${filtered
                 .map((sc) => {
                   const isExp = expandedCards.has(sc.id);
-                  const totalLen = (sc.originalText || "").length + (sc.translatedText || "").length;
-                  const isLong = totalLen > 140 || (sc.originalText || "").includes("\n");
-                  const primaryText = sc.translatedText || sc.originalText || "";
-                  const secondaryText = sc.translatedText && sc.originalText ? sc.originalText : "";
+                  const primaryText = String(sc.translatedText || sc.originalText || "").trim();
+                  const secondaryText = sc.translatedText && sc.originalText ? String(sc.originalText).trim() : "";
+                  const isLong = primaryText.length > 90 || primaryText.includes("\n") || Boolean(secondaryText);
                   return `
-                  <div class="fsb_photocard" data-id="${escapeHtml(sc.id)}">
-                    <div class="fsb_card_top">
-                      <div class="fsb_card_author">
-                        ${visualUrl ? `<img src="${escapeHtml(visualUrl)}" alt="" />` : ""}
-                        <span>${escapeHtml(displayName)}</span>
+                  <div class="fsb_scrap_row ${isExp ? "expanded" : ""}" data-id="${escapeHtml(sc.id)}">
+                    <div class="fsb_scrap_row_head">
+                      <div class="fsb_scrap_row_meta">
+                        ${(sc.tags || []).map((t) => `<span class="fsb_card_tag">${escapeHtml(t)}</span>`).join("")}
+                        <span class="fsb_hint">${formatDateKo(sc.createdAt)}</span>
                       </div>
-                      <span>${formatDateKo(sc.createdAt)}</span>
-                    </div>
-                    <div class="fsb_card_body ${isLong && !isExp ? "compact" : "expanded"}">
-                      ${primaryText ? `<div>${escapeHtml(primaryText)}</div>` : ""}
-                      ${secondaryText && (!isLong || isExp) ? `<div class="fsb_card_trans">${escapeHtml(secondaryText)}</div>` : ""}
-                    </div>
-                    ${sc.memo ? `<div class="fsb_card_memo">“${escapeHtml(sc.memo)}”</div>` : ""}
-                    ${
-                      sc.tags?.length
-                        ? `<div class="fsb_card_tags">${sc.tags.map((t) => `<span class="fsb_card_tag">${escapeHtml(t)}</span>`).join("")}</div>`
-                        : ""
-                    }
-                    <div class="fsb_card_actions">
-                      <div class="fsb_card_actions_left">
-                        ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_act_expand">${isExp ? "▲ 접기" : "▼ 펼치기"}</button>` : ""}
-                        <button type="button" class="menu_button fsb_mini_btn fsb_act_copy">📋 복사</button>
-                      </div>
-                      <div class="fsb_card_actions_right">
-                        <button type="button" class="menu_button fsb_mini_btn fsb_act_del">🗑️</button>
+                      <div class="fsb_scrap_row_btns">
+                        ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_act_expand">${isExp ? "▲" : "▼"}</button>` : ""}
+                        <button type="button" class="menu_button fsb_mini_btn fsb_act_copy" title="복사">📋</button>
+                        <button type="button" class="menu_button fsb_mini_btn fsb_act_del" title="삭제">🗑️</button>
                       </div>
                     </div>
+                    <div class="fsb_scrap_row_body ${isExp ? "expanded" : "compact"}">${escapeHtml(primaryText)}</div>
+                    ${secondaryText && isExp ? `<div class="fsb_scrap_row_orig">${escapeHtml(secondaryText)}</div>` : ""}
+                    ${sc.memo ? `<div class="fsb_card_memo" style="margin-top:4px;">“${escapeHtml(sc.memo)}”</div>` : ""}
                   </div>`;
                 })
                 .join("")}
@@ -3524,7 +3616,7 @@ async function openScrapbookModal(initialTab = "cards") {
       }
     };
 
-    body.querySelectorAll(".fsb_photocard").forEach((cardEl) => {
+    body.querySelectorAll(".fsb_scrap_row").forEach((cardEl) => {
       const scId = cardEl.getAttribute("data-id");
       const sc = scraps.find((x) => x.id === scId);
       if (!sc) return;
