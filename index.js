@@ -3194,7 +3194,7 @@ async function openScrapbookModal(initialTab = "cards") {
       renderModal();
     };
     body.querySelector("#fsb_p_default").onclick = () => {
-      playSfx("flip");
+      playSfx("blip");
       selectPhoto("");
     };
     body.querySelector("#fsb_gal_prev").onclick = () => {
