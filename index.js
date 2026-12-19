@@ -196,15 +196,31 @@ function getCharEntry(store, charKey) {
       lastChatFile: "",
       lastChatLen: 0,
       scraps: [],
+      items: [],
+      capsules: [],
+      diaries: [],
+      bridgeEnabled: false,
+      bridgeNote: "",
+      relationSummary: "",
+      currentMood: "normal",
+      lastWhisper: "",
+      whisperAuto: false,
+      lastMilestoneAwarded: 0,
+      pendingNotice: "",
     };
   }
   const entry = store.chars[charKey];
   if (!Array.isArray(entry.scraps)) entry.scraps = [];
+  if (!Array.isArray(entry.items)) entry.items = [];
+  if (!Array.isArray(entry.capsules)) entry.capsules = [];
+  if (!Array.isArray(entry.diaries)) entry.diaries = [];
   if (!Array.isArray(entry.genMessages)) entry.genMessages = [];
   if (entry.customEnabled === undefined) entry.customEnabled = true;
   if (!entry.chibiConfig) entry.chibiConfig = { ...DEFAULT_CHIBI };
   if (!entry.pixelMode) entry.pixelMode = "default";
+  if (!entry.currentMood) entry.currentMood = "normal";
   if (typeof entry.totalTurnsSeen !== "number") entry.totalTurnsSeen = 0;
+  if (typeof entry.lastMilestoneAwarded !== "number") entry.lastMilestoneAwarded = 0;
   return entry;
 }
 
@@ -293,7 +309,7 @@ async function pixelateImageToDataUrl(srcOrFile, pixelSize = 48) {
   return out.toDataURL("image/png");
 }
 
-function renderChibiToDataUrl(cfg = {}) {
+function renderChibiToDataUrl(cfg = {}, mood = "normal") {
   const c = { ...DEFAULT_CHIBI, ...cfg };
   const skin = CHIBI_SKINS.find((x) => x.id === c.skin) || CHIBI_SKINS[1];
   const hair = CHIBI_HAIR_COLORS.find((x) => x.id === c.hairColor) || CHIBI_HAIR_COLORS[0];
@@ -532,6 +548,34 @@ function renderChibiToDataUrl(cfg = {}) {
     px(21, 12, "#b8bfd4");
   }
 
+  // 실시간 감정 오버레이 (RP 반응!)
+  if (mood === "blush") {
+    px(10, 15, "#ff7b96");
+    px(11, 15, "#ff9cb0");
+    px(20, 15, "#ff9cb0");
+    px(21, 15, "#ff7b96");
+    px(25, 6, "#ff6b96");
+    px(27, 6, "#ff6b96");
+    rect(25, 7, 3, 1, "#ff6b96");
+    px(26, 8, "#ff6b96");
+  } else if (mood === "angry") {
+    px(25, 5, "#ff5566");
+    px(27, 5, "#ff5566");
+    px(26, 6, "#ff5566");
+    px(25, 7, "#ff5566");
+    px(27, 7, "#ff5566");
+  } else if (mood === "sad") {
+    px(11, 15, "#78b8ff");
+    px(20, 15, "#78b8ff");
+    px(26, 5, "#78b8ff");
+    rect(25, 6, 3, 2, "#78b8ff");
+  } else if (mood === "happy") {
+    px(26, 5, "#ffe478");
+    px(25, 6, "#ffe478");
+    px(27, 6, "#ffe478");
+    px(26, 7, "#ffe478");
+  }
+
   // 외곽선 자동 생성
   const finalGrid = grid.map((row) => [...row]);
   const dirs = [
@@ -568,13 +612,13 @@ function renderChibiToDataUrl(cfg = {}) {
   return canvas.toDataURL("image/png");
 }
 
-function getCharacterVisualUrl(entry) {
+function getCharacterVisualUrl(entry, useMood = false) {
   if (!entry) return "";
   if (entry.pixelMode === "portrait" && entry.pixelPortraitUrl) {
     return entry.pixelPortraitUrl;
   }
   if (entry.pixelMode === "chibi") {
-    return renderChibiToDataUrl(entry.chibiConfig || DEFAULT_CHIBI);
+    return renderChibiToDataUrl(entry.chibiConfig || DEFAULT_CHIBI, useMood ? entry.currentMood || "normal" : "normal");
   }
   return entry.avatar ? getThumbnailUrl("avatar", entry.avatar) : "";
 }
@@ -674,6 +718,153 @@ function extractDialoguesOnly(text) {
   return matches.join("\n");
 }
 
+/* ==================== RP 양방향 연동 엔진 ==================== */
+
+function getRecentChatSnippet(limit = 6) {
+  if (!Array.isArray(chat) || chat.length === 0) return "";
+  return chat
+    .slice(-limit)
+    .map((m) => {
+      const who = m.is_user ? "유저" : m.name || "캐릭터";
+      const clean = stripInfoBlocks(m.mes || "").slice(0, 420);
+      return `${who}: ${clean}`;
+    })
+    .filter((x) => x.length > 5)
+    .join("\n\n");
+}
+
+function detectMoodFromText(text) {
+  const t = String(text || "").toLowerCase();
+  if (!t) return "normal";
+  if (/(blush|fluster|heartbeat|kiss|warmth|whisper|붉히|설레|심장|입맞|키스|숨결|두근|얼굴이 달아|속삭)/.test(t)) return "blush";
+  if (/(angry|glare|snarl|furious|coldly|scowl|화|분노|짜증|노려|차가운|으르렁|싸우|냉정)/.test(t)) return "angry";
+  if (/(tear|cry|sorrow|rain|grief|ache|lonely|눈물|울|슬프|비|아프|외롭|쓸쓸|한숨)/.test(t)) return "sad";
+  if (/(smile|laugh|chuckle|grin|happy|gentle|미소|웃|다정|행복|기쁘|편안)/.test(t)) return "happy";
+  return "normal";
+}
+
+async function generateItemFromChat(charKey) {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const snippet = getRecentChatSnippet(6);
+  if (!snippet) throw new Error("최근 대화가 없어 기념품을 만들 수 없어요.");
+
+  const prompt = [
+    "아래 최근 RP 대화를 읽고, 유저가 소중히 간직할 만한 '추억의 물건(또는 상징적 기념품)' 1개를 JSON으로만 만드세요.",
+    `캐릭터: ${ch?.name || "캐릭터"}`,
+    `최근 대화:\n${snippet}`,
+    "",
+    '반드시 JSON만 출력: {"emoji":"이모지1개","name":"짧은 물건 이름","desc":"이 물건에 얽힌 1줄 기억 설명"}',
+  ].join("\n");
+
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 400);
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("기념품 생성 결과를 해석하지 못했습니다.");
+  return JSON.parse(m[0]);
+}
+
+async function generateWhisperFromChat(charKey) {
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const snippet = getRecentChatSnippet(3);
+  if (!snippet) return "";
+
+  const prompt = [
+    `당신은 '${entry.name}'입니다. 방금 끝난 대화 직후, 겉으로 내색하지 않은 속마음 혼잣말을 캐릭터 말투 그대로 한국어 1문장(35자 이내)으로만 적으세요.`,
+    `최근 대화:\n${snippet}`,
+    "설명이나 따옴표 없이 속마음 1문장만 출력:",
+  ].join("\n");
+
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 120);
+  return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
+}
+
+async function generateDiaryOrLetter(charKey, kind = "diary") {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const snippet = getRecentChatSnippet(8);
+  const scrapsPreview = (entry.scraps || [])
+    .slice(0, 3)
+    .map((s) => (s.translatedText || s.originalText || "").slice(0, 120))
+    .join(" / ");
+  const itemsPreview = (entry.items || []).map((i) => `${i.emoji}${i.name}`).join(", ");
+  const intimacy = `누적 대화 ${entry.totalTurnsSeen}턴, 간직한 순간 ${entry.scraps.length}개`;
+
+  const roleDesc =
+    kind === "letter"
+      ? `오랜 시간(${entry.totalTurnsSeen}턴)을 함께한 기념으로 유저에게 건네는 진심 어린 짧은 편지`
+      : "오늘 대화가 끝난 뒤 캐릭터 혼자 조용히 적어 둔 짧은 비밀 일기";
+
+  const prompt = [
+    `당신은 '${ch?.name || entry.name}'입니다. 캐릭터의 성격과 말투를 100% 유지해 한국어로 ${roleDesc}를 작성하세요.`,
+    `캐릭터 설명: ${(ch?.description || "").slice(0, 700)}`,
+    `현재 친밀도/기록: ${intimacy}`,
+    scrapsPreview ? `소중한 기억들: ${scrapsPreview}` : "",
+    itemsPreview ? `함께한 물건: ${itemsPreview}` : "",
+    snippet ? `최근 대화:\n${snippet}` : "",
+    "",
+    "반드시 아래 JSON 형식으로만 출력하세요(코드블록 금지):",
+    '{"title":"짧은 제목","content":"3~5문장의 진심이 담긴 일기 또는 편지 본문","relation":"현재 두 사람의 관계를 정의하는 한 줄 (예: 서툴지만 서로를 놓지 못하는 사이)"}',
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 900);
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("일기/편지 생성 결과를 해석하지 못했습니다.");
+  return JSON.parse(m[0]);
+}
+
+async function generateBridgeNote(charKey) {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const snippet = getRecentChatSnippet(8);
+  const itemsPreview = (entry.items || []).map((i) => `${i.name}(${i.desc})`).join(", ");
+
+  const prompt = [
+    "새 채팅방을 열어도 캐릭터가 자연스럽게 이전 관계의 잔상이나 습관·기억을 이어갈 수 있도록, 영어 1~2문장의 간결한 기억 요약을 작성하세요.",
+    `캐릭터: ${ch?.name || entry.name}`,
+    itemsPreview ? `기념품: ${itemsPreview}` : "",
+    snippet ? `최근 대화:\n${snippet}` : "",
+    "기억 요약 1~2문장만 출력:",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return await callProfileAI([{ role: "user", content: prompt }], 220);
+}
+
+function handlePromptInjection(eventData) {
+  try {
+    if (!eventData || eventData.dryRun || !Array.isArray(eventData.chat)) return;
+    const charKey = getCurrentCharKey();
+    if (!charKey) return;
+    const store = loadStore();
+    const entry = store.chars[charKey];
+    if (!entry) return;
+
+    const parts = [];
+    const equipped = (entry.items || []).filter((i) => i.equipped);
+    if (equipped.length > 0) {
+      parts.push(
+        "Keepsakes the user currently carries from past moments together: " +
+          equipped.map((i) => `${i.name}${i.desc ? ` (${i.desc})` : ""}`).join("; ")
+      );
+    }
+    if (entry.bridgeEnabled && entry.bridgeNote?.trim()) {
+      parts.push(`Lingering shared memory across timelines: ${entry.bridgeNote.trim()}`);
+    }
+    if (parts.length === 0) return;
+
+    const note = `[Memory Note — weave in naturally only if fitting, never force: ${parts.join(" | ")}]`;
+    const insertIdx = Math.max(0, eventData.chat.length - 1);
+    eventData.chat.splice(insertIdx, 0, { role: "system", content: note });
+  } catch (e) {
+    console.warn("[픽셀 추억 보관함] 프롬프트 연동 오류:", e);
+  }
+}
+
 /* ==================== 채팅방 연동 & 위젯 ==================== */
 
 function syncTurnCounter() {
@@ -739,11 +930,12 @@ function renderMemoryWidget() {
   const entry = getCharEntry(store, charKey);
   const displayName = getDisplayName(entry);
   const scraps = entry.scraps || [];
-  const visualUrl = getCharacterVisualUrl(entry);
+  const visualUrl = getCharacterVisualUrl(entry, true);
   const isPixel = entry.pixelMode !== "default";
 
   const widget = existing || document.createElement("div");
   widget.id = "fsb_memory_widget";
+  widget.className = entry.setupDone ? `fsb-mood-${entry.currentMood || "normal"}` : "";
 
   // 아직 세팅 안 했고 건너뛰지도 않았으면 미연시 루트 시작 배너 표시!
   if (!entry.setupDone && !entry.setupSkipped) {
@@ -781,7 +973,9 @@ function renderMemoryWidget() {
   }
 
   let quoteHtml = "마음에 남는 대사 옆 💌 버튼으로 순간을 간직해보세요";
-  if (scraps.length > 0) {
+  if (entry.lastWhisper) {
+    quoteHtml = `💬 “${escapeHtml(entry.lastWhisper)}”`;
+  } else if (scraps.length > 0) {
     const idx = ((currentQuoteIndex % scraps.length) + scraps.length) % scraps.length;
     const picked = scraps[idx];
     const preview = (picked.translatedText || picked.originalText || "").replace(/\s+/g, " ").trim();
@@ -789,16 +983,20 @@ function renderMemoryWidget() {
     quoteHtml = `“${escapeHtml(short)}”`;
   }
 
+  const equippedCount = (entry.items || []).filter((i) => i.equipped).length;
+  const noticeBadge = entry.pendingNotice ? `<span class="fsb-w-alert">${escapeHtml(entry.pendingNotice)}</span>` : "";
+
   widget.title = "클릭하면 픽셀 추억 보관함이 열립니다";
   widget.innerHTML = `
     <div class="fsb-w-left">
       ${visualUrl ? `<img class="fsb-w-avatar ${isPixel ? "fsb-pixel-img" : ""}" src="${escapeHtml(visualUrl)}" alt="" />` : ""}
       <div class="fsb-w-info">
-        <div class="fsb-w-stats">🕹️ ${escapeHtml(displayName)} · LV.${entry.totalTurnsSeen} · 💌 ${scraps.length}개</div>
+        <div class="fsb-w-stats">🕹️ ${escapeHtml(displayName)} · LV.${entry.totalTurnsSeen} · 💌 ${scraps.length}${equippedCount ? ` · 🎁 ${equippedCount}` : ""}${noticeBadge}</div>
         <div class="fsb-w-quote">${quoteHtml}</div>
       </div>
     </div>
     <div class="fsb-w-actions">
+      <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
       ${scraps.length > 1 ? `<button type="button" class="fsb-w-icon-btn fsb-w-next" title="다른 문장 보기">🔄</button>` : ""}
       <button type="button" class="fsb-w-icon-btn fsb-w-hide" title="이번 세션에서 숨기기">✕</button>
     </div>
@@ -806,10 +1004,35 @@ function renderMemoryWidget() {
 
   if (!existing) chatEl.parentElement.insertBefore(widget, chatEl);
 
-  widget.onclick = (e) => {
+  widget.onclick = async (e) => {
+    if (e.target.closest(".fsb-w-whisper")) {
+      e.stopPropagation();
+      const wBtn = e.target.closest(".fsb-w-whisper");
+      playSfx("blip");
+      wBtn.textContent = "⏳";
+      try {
+        const w = await generateWhisperFromChat(charKey);
+        if (w) {
+          const st = loadStore();
+          const en = getCharEntry(st, charKey);
+          en.lastWhisper = w;
+          saveStore(st);
+          playSfx("next");
+        }
+      } catch (err) {
+        toastr?.error?.(err?.message || "속마음을 불러오지 못했습니다.");
+      } finally {
+        renderMemoryWidget();
+      }
+      return;
+    }
     if (e.target.closest(".fsb-w-next")) {
       e.stopPropagation();
       playSfx("blip");
+      const st = loadStore();
+      const en = getCharEntry(st, charKey);
+      en.lastWhisper = "";
+      saveStore(st);
       currentQuoteIndex += 1;
       renderMemoryWidget();
       return;
@@ -822,7 +1045,16 @@ function renderMemoryWidget() {
       return;
     }
     playSfx("open");
-    openScrapbookModal("cards");
+    if (entry.pendingNotice) {
+      const targetTab = entry.pendingNotice.includes("타임캡슐") ? "memories" : "diary";
+      const st = loadStore();
+      const en = getCharEntry(st, charKey);
+      en.pendingNotice = "";
+      saveStore(st);
+      openScrapbookModal(targetTab);
+    } else {
+      openScrapbookModal("cards");
+    }
   };
 }
 
@@ -902,10 +1134,13 @@ function injectMessageButtons() {
 
 function stripInfoBlocks(text) {
   let out = String(text || "");
+  out = out.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+  out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
   out = out.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "");
   out = out.replace(/<(status|infoblock|info|hud|stats|ooc|think|thought)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
-  out = out.replace(/```(?:status|info|hud|yaml|json|markdown)?[\s\S]*?```/gi, "");
+  out = out.replace(/```(?:status|info|hud|css|html|yaml|json|markdown)?[\s\S]*?```/gi, "");
   out = out.replace(/(?:^|\n)[┌╔╭][─═\s\S]*?[┘╝╯](?=\n|$)/g, "");
+  out = out.replace(/(?:^|\n)\s*[❖◈◆■▶]\s*(?:I\s*N\s*N\s*E\s*R|S\s*T\s*A\s*T\s*U\s*S|I\s*N\s*F\s*O|내면|속마음|상태|정보)[\s\S]*$/i, "");
   out = out.replace(/(?:^|\n)\[(?:Status|Info|Stats|System|상태창|정보)[^\]]*\][\s\S]*$/i, "");
   return out.replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -927,7 +1162,7 @@ async function openSaveScrapPopup(mesid, mesEl) {
   if (mesEl && !selectedText) {
     const clone = mesEl.querySelector(".mes_text")?.cloneNode(true);
     if (clone) {
-      clone.querySelectorAll("details, .glm_info_block, pre, .status").forEach((el) => el.remove());
+      clone.querySelectorAll('style, script, details, .glm_info_block, pre, .status, [class*="info"], [class*="status"]').forEach((el) => el.remove());
       const domText = stripInfoBlocks(clone.innerText || "");
       if (domText && domText !== cleanOriginal) {
         initialTranslated = domText;
@@ -1607,9 +1842,11 @@ async function openScrapbookModal(initialTab = "cards") {
       </div>
 
       <div class="fsb_tabs">
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">📸 포토카드첩 (${scraps.length})</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">👾 도트 &amp; 분위기 설정</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "intro" ? "active" : ""}" data-tab="intro">🎮 루트 시작하기</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">📸 포토카드 (${scraps.length})</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "memories" ? "active" : ""}" data-tab="memories">🎁 추억·기억 (${(entry.items || []).length})</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">📖 일기·연대기 (${(entry.diaries || []).length})</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">👾 도트·분위기</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "intro" ? "active" : ""}" data-tab="intro">🎮 루트 시작</button>
       </div>
 
       <div id="fsb_tab_body"></div>
@@ -1652,9 +1889,315 @@ async function openScrapbookModal(initialTab = "cards") {
       renderIntroStage(body, entry, visualUrl, isPixel);
     } else if (activeTab === "cards") {
       renderCardsTab(body, entry, displayName, visualUrl, isPixel, scraps, allTags, filtered);
+    } else if (activeTab === "memories") {
+      renderMemoriesTab(body, entry, displayName);
+    } else if (activeTab === "diary") {
+      renderDiaryTab(body, entry, displayName);
     } else {
       renderCustomTab(body, entry);
     }
+  }
+
+  function renderMemoriesTab(body, entry, displayName) {
+    const items = entry.items || [];
+    const capsules = entry.capsules || [];
+
+    body.innerHTML = `
+      <div class="fsb_section_box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <b>🎁 추억의 물건 (소지 시 본편 RP에 자연스럽게 반영)</b>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_m_ai_item">✨ 최근 대화에서 기념품 뽑기</button>
+        </div>
+        <div class="fsb_btn_row">
+          <input id="fsb_m_item_emoji" class="text_pole" type="text" value="💍" style="width:52px;text-align:center;" />
+          <input id="fsb_m_item_name" class="text_pole" type="text" placeholder="물건 이름 (예: 사파이어 커프스, 낡은 군용 자켓)" style="flex:1;min-width:160px;" />
+          <input id="fsb_m_item_desc" class="text_pole" type="text" placeholder="짧은 기억 설명" style="flex:1;min-width:160px;" />
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_m_add_item">➕ 추가</button>
+        </div>
+        ${
+          items.length === 0
+            ? `<div class="fsb_hint">아직 간직한 물건이 없어요. 위 버튼으로 최근 대화에서 추억의 물건을 뽑아보세요!</div>`
+            : items
+                .map(
+                  (it) => `
+                <div class="fsb-item-card ${it.equipped ? "equipped" : ""}" data-iid="${escapeHtml(it.id)}">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:700;">${escapeHtml(it.emoji || "🎁")} ${escapeHtml(it.name)}</div>
+                    ${it.desc ? `<div class="fsb_hint">${escapeHtml(it.desc)}</div>` : ""}
+                  </div>
+                  <div class="fsb_btn_row">
+                    <button type="button" class="menu_button fsb_mini_btn fsb_it_equip">${it.equipped ? "✨ 소지 중 (RP 반영)" : "보관만 하기"}</button>
+                    <button type="button" class="menu_button fsb_mini_btn fsb_it_del">🗑️</button>
+                  </div>
+                </div>`
+                )
+                .join("")
+        }
+      </div>
+
+      <div class="fsb_section_box" style="margin-top:10px;">
+        <b>⏳ 서사 타임캡슐 (미래 턴에 자동 개봉!)</b>
+        <div class="fsb_hint">현재 <b>LV.${entry.totalTurnsSeen}</b>입니다. 지금 장면을 미래의 우리에게 보내보세요!</div>
+        <div class="fsb_btn_row">
+          <input id="fsb_cap_text" class="text_pole" type="text" placeholder="미래에 다시 꺼내볼 말이나 메모" style="flex:1;min-width:200px;" />
+          <select id="fsb_cap_delay" class="text_pole" style="width:auto;">
+            <option value="10">10턴 뒤 개봉</option>
+            <option value="25">25턴 뒤 개봉</option>
+            <option value="50">50턴 뒤 개봉</option>
+          </select>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_cap_add">⏳ 묻어두기</button>
+        </div>
+        ${capsules
+          .map((c) => {
+            const left = Math.max(0, c.openAtTurn - entry.totalTurnsSeen);
+            return `
+              <div class="fsb-item-card ${c.opened ? "equipped" : ""}" data-cid="${escapeHtml(c.id)}">
+                <div style="min-width:0;flex:1;">
+                  <div style="font-weight:700;">${c.opened ? "🔓 개봉됨!" : `🔒 LV.${c.openAtTurn}에 열림 (${left}턴 남음)`}</div>
+                  <div style="margin-top:2px;">${c.opened ? escapeHtml(c.text) : "아직 봉인된 기억입니다..."}</div>
+                </div>
+                <button type="button" class="menu_button fsb_mini_btn fsb_cap_del">🗑️</button>
+              </div>`;
+          })
+          .join("")}
+      </div>
+
+      <div class="fsb_section_box" style="margin-top:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <label class="checkbox_label">
+            <input id="fsb_br_enabled" type="checkbox" ${entry.bridgeEnabled ? "checked" : ""} />
+            <span><b>🌉 기억의 다리</b> (새 채팅방을 파도 아래 기억을 은은하게 이어가기)</span>
+          </label>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_br_ai">✨ 최근 대화로 기억 요약</button>
+        </div>
+        <textarea id="fsb_br_note" class="text_pole" rows="2" placeholder="새 채팅방에서도 캐릭터가 잔상처럼 기억할 핵심 관계/습관 (영문 또는 한국어 1~2줄)">${escapeHtml(entry.bridgeNote || "")}</textarea>
+        <div class="fsb_btn_row">
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_br_save">💾 기억의 다리 저장</button>
+        </div>
+      </div>
+    `;
+
+    body.querySelector("#fsb_m_ai_item").onclick = async (e) => {
+      playSfx("blip");
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "⏳ 뽑는 중...";
+      try {
+        const rec = await generateItemFromChat(selectedKey);
+        if (rec.emoji) body.querySelector("#fsb_m_item_emoji").value = rec.emoji;
+        if (rec.name) body.querySelector("#fsb_m_item_name").value = rec.name;
+        if (rec.desc) body.querySelector("#fsb_m_item_desc").value = rec.desc;
+        playSfx("next");
+      } catch (err) {
+        toastr?.error?.(err?.message || "기념품 추출 실패");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ 최근 대화에서 기념품 뽑기";
+      }
+    };
+
+    body.querySelector("#fsb_m_add_item").onclick = () => {
+      const name = body.querySelector("#fsb_m_item_name").value.trim();
+      if (!name) return toastr?.warning?.("물건 이름을 적어주세요.");
+      const st = loadStore();
+      const en = getCharEntry(st, selectedKey);
+      en.items.unshift({
+        id: `it_${Date.now()}`,
+        emoji: body.querySelector("#fsb_m_item_emoji").value.trim() || "🎁",
+        name,
+        desc: body.querySelector("#fsb_m_item_desc").value.trim(),
+        equipped: true,
+        createdAt: Date.now(),
+      });
+      saveStore(st);
+      playSfx("save");
+      renderMemoryWidget();
+      renderModal();
+    };
+
+    body.querySelectorAll("[data-iid]").forEach((row) => {
+      const iid = row.getAttribute("data-iid");
+      row.querySelector(".fsb_it_equip").onclick = () => {
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        const target = en.items.find((x) => x.id === iid);
+        if (target) target.equipped = !target.equipped;
+        saveStore(st);
+        renderMemoryWidget();
+        renderModal();
+      };
+      row.querySelector(".fsb_it_del").onclick = () => {
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.items = en.items.filter((x) => x.id !== iid);
+        saveStore(st);
+        renderMemoryWidget();
+        renderModal();
+      };
+    });
+
+    body.querySelector("#fsb_cap_add").onclick = () => {
+      const text = body.querySelector("#fsb_cap_text").value.trim();
+      if (!text) return toastr?.warning?.("타임캡슐에 넣을 내용을 적어주세요.");
+      const delay = Number(body.querySelector("#fsb_cap_delay").value || 10);
+      const st = loadStore();
+      const en = getCharEntry(st, selectedKey);
+      en.capsules.unshift({
+        id: `cap_${Date.now()}`,
+        text,
+        createdAt: Date.now(),
+        createdTurn: en.totalTurnsSeen,
+        openAtTurn: en.totalTurnsSeen + delay,
+        opened: false,
+      });
+      saveStore(st);
+      playSfx("save");
+      renderModal();
+    };
+
+    body.querySelectorAll("[data-cid]").forEach((row) => {
+      const cid = row.getAttribute("data-cid");
+      row.querySelector(".fsb_cap_del").onclick = () => {
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.capsules = en.capsules.filter((x) => x.id !== cid);
+        saveStore(st);
+        renderModal();
+      };
+    });
+
+    body.querySelector("#fsb_br_ai").onclick = async (e) => {
+      playSfx("blip");
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "⏳ 요약 중...";
+      try {
+        const note = await generateBridgeNote(selectedKey);
+        if (note) body.querySelector("#fsb_br_note").value = note;
+        playSfx("next");
+      } catch (err) {
+        toastr?.error?.(err?.message || "기억 요약 실패");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ 최근 대화로 기억 요약";
+      }
+    };
+
+    body.querySelector("#fsb_br_save").onclick = () => {
+      const st = loadStore();
+      const en = getCharEntry(st, selectedKey);
+      en.bridgeEnabled = body.querySelector("#fsb_br_enabled").checked;
+      en.bridgeNote = body.querySelector("#fsb_br_note").value.trim();
+      saveStore(st);
+      playSfx("save");
+      toastr?.success?.("기억의 다리를 저장했어요!");
+    };
+  }
+
+  function renderDiaryTab(body, entry, displayName) {
+    const diaries = entry.diaries || [];
+    const timeline = [
+      ...(entry.scraps || []).map((s) => ({ ts: s.createdAt, label: "💌 명장면", text: s.translatedText || s.originalText || "" })),
+      ...(entry.items || []).map((i) => ({ ts: i.createdAt, label: `${i.emoji || "🎁"} 기념품`, text: `${i.name}${i.desc ? ` — ${i.desc}` : ""}` })),
+      ...diaries.map((d) => ({ ts: d.createdAt, label: d.kind === "letter" ? "💌 기념 편지" : "📖 비밀 일기", text: `${d.title}: ${d.content}` })),
+    ].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+    body.innerHTML = `
+      <div class="fsb_section_box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div>
+            <b>📖 ${escapeHtml(displayName)}의 비밀 일기 &amp; 편지</b>
+            ${entry.relationSummary ? `<div class="fsb_hint" style="margin-top:2px;">현재 관계: <b>${escapeHtml(entry.relationSummary)}</b></div>` : ""}
+          </div>
+          <div class="fsb_btn_row">
+            <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_diary">📖 오늘의 일기 열기</button>
+            <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_letter">💌 기념 편지 받기</button>
+          </div>
+        </div>
+        ${
+          diaries.length === 0
+            ? `<div class="fsb_hint">RP를 나누다 오늘의 일기나 기념 편지를 열어보세요. 쌓인 추억에 따라 말투가 깊어집니다!</div>`
+            : diaries
+                .map(
+                  (d) => `
+                <div class="fsb_photocard" data-did="${escapeHtml(d.id)}" style="padding:12px;">
+                  <div class="fsb_card_top">
+                    <b>${d.kind === "letter" ? "💌" : "📖"} ${escapeHtml(d.title)}</b>
+                    <span>LV.${d.turn || 0} · ${formatDateKo(d.createdAt)}</span>
+                  </div>
+                  <div style="white-space:pre-wrap;line-height:1.6;font-size:0.92em;">${escapeHtml(d.content)}</div>
+                  <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="menu_button fsb_mini_btn fsb_d_del">🗑️</button>
+                  </div>
+                </div>`
+                )
+                .join("")
+        }
+      </div>
+
+      <div class="fsb_section_box" style="margin-top:10px;">
+        <b>🎬 우리의 여정 연대기 (${timeline.length})</b>
+        ${
+          timeline.length === 0
+            ? `<div class="fsb_hint">아직 기록된 여정이 없습니다.</div>`
+            : timeline
+                .slice(0, 20)
+                .map(
+                  (tl) => `
+                <div class="fsb-timeline-item">
+                  <div style="font-size:0.8em;opacity:0.8;">${formatDateKo(tl.ts)} · <b>${escapeHtml(tl.label)}</b></div>
+                  <div style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(tl.text.length > 140 ? tl.text.slice(0, 140) + "…" : tl.text)}</div>
+                </div>`
+                )
+                .join("")
+        }
+      </div>
+    `;
+
+    const runGen = async (kind, btn, label) => {
+      playSfx("blip");
+      btn.disabled = true;
+      btn.textContent = "⏳ 작성 중...";
+      try {
+        const res = await generateDiaryOrLetter(selectedKey, kind);
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.diaries.unshift({
+          id: `dr_${Date.now()}`,
+          kind,
+          title: res.title || (kind === "letter" ? "기념 편지" : "오늘의 일기"),
+          content: res.content || "",
+          turn: en.totalTurnsSeen,
+          createdAt: Date.now(),
+        });
+        if (res.relation) en.relationSummary = res.relation;
+        saveStore(st);
+        playSfx("save");
+        renderModal();
+      } catch (err) {
+        toastr?.error?.(err?.message || "생성에 실패했습니다.");
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    };
+
+    body.querySelector("#fsb_d_gen_diary").onclick = (e) => runGen("diary", e.currentTarget, "📖 오늘의 일기 열기");
+    body.querySelector("#fsb_d_gen_letter").onclick = (e) => runGen("letter", e.currentTarget, "💌 기념 편지 받기");
+
+    body.querySelectorAll("[data-did]").forEach((row) => {
+      const did = row.getAttribute("data-did");
+      row.querySelector(".fsb_d_del").onclick = () => {
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.diaries = en.diaries.filter((x) => x.id !== did);
+        saveStore(st);
+        renderModal();
+      };
+    });
   }
 
   function renderIntroStage(body, entry, visualUrl, isPixel) {
@@ -2356,8 +2899,38 @@ jQuery(async () => {
     });
     eventSource.on(event_types.MESSAGE_RECEIVED, () => {
       removeGenBadge();
+      syncTurnCounter();
+      const charKey = getCurrentCharKey();
+      if (charKey) {
+        const st = loadStore();
+        const en = getCharEntry(st, charKey);
+        const lastMsg = Array.isArray(chat) && chat.length ? chat[chat.length - 1] : null;
+        if (lastMsg && !lastMsg.is_user) {
+          en.currentMood = detectMoodFromText(stripInfoBlocks(lastMsg.mes || ""));
+        }
+        // 타임캡슐 개봉 체크
+        let unlocked = false;
+        (en.capsules || []).forEach((c) => {
+          if (!c.opened && en.totalTurnsSeen >= c.openAtTurn) {
+            c.opened = true;
+            unlocked = true;
+          }
+        });
+        if (unlocked) {
+          en.pendingNotice = "⏳ 타임캡슐 도착!";
+          playSfx("save");
+        } else if (en.totalTurnsSeen >= 50 && Math.floor(en.totalTurnsSeen / 50) > Math.floor(en.lastMilestoneAwarded / 50)) {
+          en.lastMilestoneAwarded = en.totalTurnsSeen;
+          en.pendingNotice = `💌 ${en.totalTurnsSeen}턴 기념일!`;
+          playSfx("save");
+        }
+        saveStore(st);
+      }
       setTimeout(refreshChatUI, 100);
     });
+    if (event_types.CHAT_COMPLETION_PROMPT_READY) {
+      eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, handlePromptInjection);
+    }
     eventSource.on(event_types.MESSAGE_SENT, () => {
       setTimeout(refreshChatUI, 80);
     });
