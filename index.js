@@ -17,6 +17,7 @@ const STORAGE_KEY = "fsb_data_v1";
 const DEFAULT_SETTINGS = {
   showInWandMenu: true,
   showMesButton: true,
+  showFloatSelectionBtn: true,
   showMemoryWidget: true,
   sfxEnabled: true,
   profileId: "",
@@ -848,6 +849,46 @@ async function generateWhisperFromChat(charKey, prevWhispers = []) {
   return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
 }
 
+async function generateInputReaction(charKey) {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const lastUser = Array.isArray(chat) ? [...chat].reverse().find((m) => m.is_user && m.mes) : null;
+  if (!lastUser?.mes) return "";
+  const snippet = getRecentChatSnippet(4);
+
+  const prompt = [
+    `당신은 '${ch?.name || entry.name}'입니다. 유저가 방금 보낸 말/행동을 접한 **첫 0.5초의 내면 리액션(짧은 속마음 1문장, 45자 이내)**만 캐릭터 말투로 한국어로 적으세요.`,
+    "중요 규칙:",
+    "1) 앞으로 캐릭터가 어떤 대답이나 행동을 할지는 절대 미리 정하거나 쓰지 마세요 (본편 답변과 모순되지 않게, 방금 들은 순간의 멈칫함·시선·기분만 포착).",
+    "2) 설명이나 따옴표 없이 속마음 1문장만 출력하세요.",
+    `캐릭터 성격: ${(ch?.personality || "").slice(0, 280)}`,
+    `직전 상황:\n${snippet}`,
+    `방금 유저가 보낸 말/행동:\n${stripInfoBlocks(lastUser.mes).slice(0, 350)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 100);
+  return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
+}
+
+async function pickBestHighlightIndices(items) {
+  if (!Array.isArray(items) || items.length < 2) return [];
+  const numbered = items
+    .slice(0, 14)
+    .map((it, i) => `[${i}] ${it.display.slice(0, 140)}`)
+    .join("\n");
+  const prompt = [
+    "아래 번호가 붙은 대사/서술 목록에서 감정선이나 여운이 가장 좋은 1~2개의 번호만 골라 쉼표로 구분해 숫자만 출력하세요. (예: 1, 4)",
+    "다른 설명은 절대 쓰지 마세요.",
+    numbered,
+  ].join("\n");
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 40);
+  const nums = (raw.match(/\d+/g) || []).map((n) => Number(n)).filter((n) => n >= 0 && n < items.length);
+  return Array.from(new Set(nums)).slice(0, 2);
+}
+
 async function replyMiniTalk(charKey, userText, talkHistory = []) {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
@@ -1105,12 +1146,16 @@ function renderMemoryWidget() {
   }
 
   let quoteHtml = "마음에 남는 대사 옆 💌 버튼으로 순간을 간직해보세요";
-  if (isGeneratingNow && entry.customEnabled && Array.isArray(entry.genMessages) && entry.genMessages.length > 0) {
+  if (isGeneratingNow && waitReactionText) {
+    quoteHtml = `💭 “${escapeHtml(waitReactionText)}”`;
+  } else if (isGeneratingNow && entry.customEnabled && Array.isArray(entry.genMessages) && entry.genMessages.length > 0) {
     const list = entry.genMessages.map((x) => x.trim()).filter(Boolean);
     if (list.length > 0) {
       const genLine = list[Math.floor(Math.random() * list.length)];
       quoteHtml = `⏳ ${escapeHtml(genLine)}`;
     }
+  } else if (isGeneratingNow) {
+    quoteHtml = `⏳ 방금 보낸 말에 대한 ${escapeHtml(displayName)}의 반응을 기다리는 중…`;
   } else if (entry.lastWhisper) {
     quoteHtml = `💬 “${escapeHtml(entry.lastWhisper)}”`;
   } else if (scraps.length > 0) {
@@ -1122,6 +1167,190 @@ function renderMemoryWidget() {
   }
 
 let inlineTalkOpen = false;
+let waitPanelOpen = false;
+let waitTab = "dialogue";
+let waitData = null;
+let waitReactionText = "";
+const waitSavedKeys = new Set();
+
+function extractLastTurnHighlights() {
+  if (!Array.isArray(chat) || chat.length === 0) return null;
+  let lastIdx = -1;
+  for (let i = chat.length - 1; i >= 0; i--) {
+    if (!chat[i].is_user && chat[i].mes) {
+      lastIdx = i;
+      break;
+    }
+  }
+  if (lastIdx < 0) return null;
+
+  const fullOrig = String(chat[lastIdx].mes || "").trim();
+  const cleanOrig = stripInfoBlocks(fullOrig) || fullOrig;
+  let cleanTrans = "";
+  const mesEl = document.querySelector(`#chat .mes[mesid="${lastIdx}"]`);
+  if (mesEl) {
+    const clone = mesEl.querySelector(".mes_text")?.cloneNode(true);
+    if (clone) {
+      clone.querySelectorAll('style, script, details, .glm_info_block, pre, .status, [class*="info" i], [class*="status" i], [class*="inner" i], [class*="scene" i], [class*="hud" i]').forEach((el) => el.remove());
+      const domText = stripInfoBlocks(clone.innerText || "");
+      if (domText && domText !== cleanOrig) cleanTrans = domText;
+    }
+  }
+
+  const origQuotes = Array.from(cleanOrig.matchAll(/["“”]([^"“”\n]{4,})["“”]/g)).map((m) => m[0]);
+  const transQuotes = cleanTrans
+    ? Array.from(cleanTrans.matchAll(/["“”]([^"“”\n]{4,})["“”]/g)).map((m) => m[0])
+    : [];
+
+  const seenDlg = new Set();
+  const dialogues = [];
+  const srcQuotes = transQuotes.length ? transQuotes : origQuotes;
+  srcQuotes.forEach((q, idx) => {
+    const key = q.replace(/\s+/g, " ").trim();
+    if (!key || seenDlg.has(key)) return;
+    seenDlg.add(key);
+    const matchedOrig = transQuotes.length
+      ? origQuotes.length === transQuotes.length
+        ? origQuotes[idx]
+        : ""
+      : q;
+    dialogues.push({
+      key: `${lastIdx}:d:${idx}`,
+      display: q,
+      originalText: matchedOrig || (transQuotes.length ? "" : q),
+      translatedText: transQuotes.length ? q : "",
+      aiPick: false,
+    });
+  });
+
+  const origParas = cleanOrig.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const transParas = cleanTrans ? cleanTrans.split(/\n+/).map((p) => p.trim()).filter(Boolean) : [];
+  const srcParas = transParas.length ? transParas : origParas;
+  const narrations = [];
+  srcParas.forEach((p, idx) => {
+    const strippedQuotes = p.replace(/["“”][^"“”\n]+["“”]/g, "").trim();
+    if (strippedQuotes.length < 12) return;
+    let matchedOrig = "";
+    if (transParas.length) {
+      if (origParas.length === transParas.length) {
+        matchedOrig = origParas[idx] || "";
+      } else if (origParas.length > 0) {
+        const oi = Math.round((idx * Math.max(0, origParas.length - 1)) / Math.max(1, transParas.length - 1));
+        matchedOrig = origParas[oi] || "";
+      }
+    } else {
+      matchedOrig = p;
+    }
+    narrations.push({
+      key: `${lastIdx}:n:${idx}`,
+      display: p,
+      originalText: matchedOrig,
+      translatedText: transParas.length ? p : "",
+      aiPick: false,
+    });
+  });
+
+  return { mesid: lastIdx, dialogues, narrations };
+}
+
+function renderWaitHighlightPanel(widget, charKey, displayName) {
+  const old = document.getElementById("fsb_wait_panel");
+  if (!waitPanelOpen || !widget?.parentElement) {
+    old?.remove();
+    return;
+  }
+  if (!waitData) waitData = extractLastTurnHighlights();
+  if (!waitData || (!waitData.dialogues.length && !waitData.narrations.length)) {
+    old?.remove();
+    return;
+  }
+
+  if (waitTab === "dialogue" && !waitData.dialogues.length && waitData.narrations.length) {
+    waitTab = "narration";
+  }
+  const items = waitTab === "dialogue" ? waitData.dialogues : waitData.narrations;
+
+  const panel = old || document.createElement("div");
+  panel.id = "fsb_wait_panel";
+  panel.innerHTML = `
+    <div class="fsb_wait_head">
+      <div class="fsb_wait_tabs">
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "dialogue" ? "active" : ""}" data-wtab="dialogue">💬 대사 (${waitData.dialogues.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${waitTab === "narration" ? "active" : ""}" data-wtab="narration">✒️ 서술 (${waitData.narrations.length})</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="fsb_hint">방금 턴 명장면 1탭 저장</span>
+        <button type="button" class="fsb-w-icon-btn" id="fsb_wait_close" title="접기">✕</button>
+      </div>
+    </div>
+    <div class="fsb_wait_cards">
+      ${
+        items.length === 0
+          ? `<div class="fsb_hint" style="padding:8px;">이 턴에는 추출된 항목이 없어요.</div>`
+          : items
+              .map((it) => {
+                const isSaved = waitSavedKeys.has(it.key);
+                return `
+                  <div class="fsb_wait_card ${it.aiPick ? "ai-pick" : ""}" data-key="${escapeHtml(it.key)}">
+                    <div class="fsb_wait_card_text">
+                      ${it.aiPick ? `<span class="fsb_wait_badge">⭐ 추천</span> ` : ""}${escapeHtml(it.display)}
+                    </div>
+                    <button type="button" class="menu_button fsb_mini_btn fsb_wait_save_btn ${isSaved ? "saved" : ""}" data-key="${escapeHtml(it.key)}" ${isSaved ? "disabled" : ""}>
+                      ${isSaved ? "✅ 저장됨" : "💌 담기"}
+                    </button>
+                  </div>
+                `;
+              })
+              .join("")
+      }
+    </div>
+  `;
+
+  if (!old) {
+    const talkEl = document.getElementById("fsb_inline_talk_panel");
+    const anchor = talkEl && talkEl.parentElement === widget.parentElement ? talkEl : widget;
+    widget.parentElement.insertBefore(panel, anchor.nextSibling);
+  }
+
+  panel.querySelectorAll("[data-wtab]").forEach((btn) => {
+    btn.onclick = () => {
+      playSfx("blip");
+      waitTab = btn.getAttribute("data-wtab");
+      renderWaitHighlightPanel(widget, charKey, displayName);
+    };
+  });
+
+  panel.querySelector("#fsb_wait_close").onclick = () => {
+    playSfx("blip");
+    waitPanelOpen = false;
+    panel.remove();
+  };
+
+  panel.querySelectorAll(".fsb_wait_save_btn").forEach((btn) => {
+    btn.onclick = () => {
+      const k = btn.getAttribute("data-key");
+      const found = items.find((x) => x.key === k);
+      if (!found || waitSavedKeys.has(k)) return;
+      const st = loadStore();
+      const en = getCharEntry(st, charKey);
+      en.scraps.unshift({
+        id: `sc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        mesid: waitData.mesid,
+        originalText: found.originalText || found.display,
+        translatedText: found.translatedText || "",
+        tags: [waitTab === "dialogue" ? "#명대사" : "#명서술"],
+        memo: "",
+        createdAt: Date.now(),
+      });
+      saveStore(st);
+      waitSavedKeys.add(k);
+      playSfx("save");
+      toastr?.success?.(`${displayName}의 ${waitTab === "dialogue" ? "명대사" : "명서술"}를 보관함에 담았어요!`);
+      renderMemoryWidget();
+      injectMessageButtons();
+    };
+  });
+}
 
 function renderInlineTalkPanel(widget, charKey, displayName) {
   const old = document.getElementById("fsb_inline_talk_panel");
@@ -1225,6 +1454,7 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
       </div>
     </div>
     <div class="fsb-w-actions">
+      <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 명대사·명서술 골라 담기">✨</button>
       <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="위젯 아래에 바로 미니토크 펼치기">✍️</button>
       <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
       ${scraps.length > 1 ? `<button type="button" class="fsb-w-icon-btn fsb-w-next" title="다른 문장 보기">🔄</button>` : ""}
@@ -1234,8 +1464,17 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
 
   if (!existing) chatEl.parentElement.insertBefore(widget, chatEl);
   renderInlineTalkPanel(widget, charKey, displayName);
+  renderWaitHighlightPanel(widget, charKey, displayName);
 
   widget.onclick = async (e) => {
+    if (e.target.closest(".fsb-w-pick-toggle")) {
+      e.stopPropagation();
+      playSfx("blip");
+      waitData = extractLastTurnHighlights();
+      waitPanelOpen = !waitPanelOpen;
+      renderWaitHighlightPanel(widget, charKey, displayName);
+      return;
+    }
     if (e.target.closest(".fsb-w-talk-toggle")) {
       e.stopPropagation();
       playSfx("blip");
@@ -1282,7 +1521,9 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
       playSfx("blip");
       widgetHiddenSession = true;
       inlineTalkOpen = false;
+      waitPanelOpen = false;
       document.getElementById("fsb_inline_talk_panel")?.remove();
+      document.getElementById("fsb_wait_panel")?.remove();
       widget.remove();
       return;
     }
@@ -1305,12 +1546,44 @@ let genSafetyTimer = null;
 
 function showGenBadge() {
   isGeneratingNow = true;
+  waitReactionText = "";
+  const charKey = getCurrentCharKey();
+  waitData = extractLastTurnHighlights();
+  if (waitData && (waitData.dialogues.length || waitData.narrations.length)) {
+    waitPanelOpen = true;
+  }
   if (genSafetyTimer) clearTimeout(genSafetyTimer);
   genSafetyTimer = setTimeout(() => {
     isGeneratingNow = false;
     renderMemoryWidget();
   }, 90000);
   renderMemoryWidget();
+
+  if (charKey) {
+    generateInputReaction(charKey)
+      .then((txt) => {
+        if (!txt || !isGeneratingNow) return;
+        waitReactionText = txt;
+        renderMemoryWidget();
+      })
+      .catch(() => {});
+
+    if (waitData) {
+      const snapshotMesid = waitData.mesid;
+      const targetList = waitData.dialogues.length ? waitData.dialogues : waitData.narrations;
+      if (targetList.length >= 2) {
+        pickBestHighlightIndices(targetList)
+          .then((idxs) => {
+            if (!waitData || waitData.mesid !== snapshotMesid || !idxs.length) return;
+            idxs.forEach((i) => {
+              if (targetList[i]) targetList[i].aiPick = true;
+            });
+            renderMemoryWidget();
+          })
+          .catch(() => {});
+      }
+    }
+  }
 }
 
 function removeGenBadge() {
@@ -1371,7 +1644,7 @@ function getOrCreateFloatScrapBtn() {
 
 function positionFloatScrapBtn(sel) {
   try {
-    if (!getSettings().showMesButton) {
+    if (!getSettings().showFloatSelectionBtn) {
       hideFloatScrapBtn();
       return;
     }
@@ -3357,6 +3630,7 @@ function initSettingsPanel() {
   const s = getSettings();
   const wandChk = document.getElementById("fsb_show_wand");
   const mesChk = document.getElementById("fsb_show_mes_btn");
+  const floatChk = document.getElementById("fsb_show_float_btn");
   const widChk = document.getElementById("fsb_show_widget");
   const sfxChk = document.getElementById("fsb_sfx_enabled");
   const profSel = document.getElementById("fsb_profile_select");
@@ -3378,6 +3652,14 @@ function initSettingsPanel() {
       s.showMesButton = mesChk.checked;
       saveSettingsDebounced();
       injectMessageButtons();
+    };
+  }
+  if (floatChk) {
+    floatChk.checked = s.showFloatSelectionBtn !== false;
+    floatChk.onchange = () => {
+      s.showFloatSelectionBtn = floatChk.checked;
+      saveSettingsDebounced();
+      if (!s.showFloatSelectionBtn) hideFloatScrapBtn();
     };
   }
   if (widChk) {
