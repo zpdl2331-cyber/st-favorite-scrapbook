@@ -849,6 +849,7 @@ let waitPanelOpen = false;
 let waitTab = "dialogue";
 let waitData = null;
 let waitReactionText = "";
+let justExpandedAt = 0;
 const waitSavedKeys = new Set();
 const waitHighlightCache = new Map();
 
@@ -874,7 +875,7 @@ function renderMemoryWidget() {
   const dock = existingDock || document.createElement("div");
   dock.id = "fsb_bookmark_dock";
   dock.className = `fsb-mood-${entry.currentMood || "normal"} ${widgetCollapsed ? "is-collapsed" : "is-open"}`;
-  dock.style.top = widgetCollapsed ? `${bookmarkTopPct}dvh` : "";
+  dock.style.top = `${bookmarkTopPct}dvh`;
 
   if (!existingDock) {
     document.documentElement.appendChild(dock);
@@ -889,11 +890,10 @@ function renderMemoryWidget() {
   widget.className = `fsb-mood-${entry.currentMood || "normal"}`;
 
   if (widgetCollapsed) {
-    widget.title = "오른쪽으로 끌거나 탭해서 정실노트 열기 (위아래 드래그로 위치 이동)";
+    widget.title = "오른쪽으로 끌거나 탭해서 정실노트 바 펼치기 (위아래 드래그로 위치 이동)";
     widget.innerHTML = `
       <div class="fsb-bookmark-tab" id="fsb_bookmark_handle">
-        <span class="fsb-bm-emoji">${moodEmoji}</span>
-        <span class="fsb-bm-arrow">›</span>
+        <span class="fsb-bm-bar"></span>
       </div>
     `;
     document.getElementById("fsb_inline_talk_panel")?.remove();
@@ -905,6 +905,16 @@ function renderMemoryWidget() {
     let startTop = bookmarkTopPct;
     let moved = false;
     let dragging = false;
+
+    const expandDrawer = (e) => {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      justExpandedAt = Date.now();
+      widgetCollapsed = false;
+      saveBookmarkState();
+      playSfx("flip");
+      renderMemoryWidget();
+    };
 
     handle.onpointerdown = (e) => {
       dragging = true;
@@ -919,34 +929,33 @@ function renderMemoryWidget() {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
-      if (dx > 28) {
+      if (dx > 24) {
         dragging = false;
-        widgetCollapsed = false;
-        saveBookmarkState();
-        playSfx("flip");
-        renderMemoryWidget();
+        expandDrawer(e);
         return;
       }
       if (Math.abs(dy) > 8) {
         const deltaPct = (dy / Math.max(300, window.innerHeight)) * 100;
-        bookmarkTopPct = Math.max(10, Math.min(80, startTop + deltaPct));
+        bookmarkTopPct = Math.max(8, Math.min(82, startTop + deltaPct));
         dock.style.top = `${bookmarkTopPct}dvh`;
       }
     };
-    handle.onpointerup = () => {
+    handle.onpointerup = (e) => {
       if (!dragging) return;
       dragging = false;
       if (!moved) {
-        widgetCollapsed = false;
-        saveBookmarkState();
-        playSfx("flip");
-        renderMemoryWidget();
+        expandDrawer(e);
       } else {
         saveBookmarkState();
       }
     };
     handle.onpointercancel = () => {
       dragging = false;
+    };
+    widget.onclick = (e) => {
+      e.stopPropagation();
+      if (Date.now() - justExpandedAt < 300) return;
+      expandDrawer(e);
     };
     return;
   }
@@ -976,7 +985,7 @@ function renderMemoryWidget() {
     quoteHtml = `“${escapeHtml(short)}”`;
   }
 
-  widget.title = "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접혀요)";
+  widget.title = "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접히고, 위아래 드래그로 이동)";
   widget.innerHTML = `
     <div class="fsb-w-top-row">
       <div class="fsb-w-left">
@@ -987,7 +996,7 @@ function renderMemoryWidget() {
         <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 대사·명서술 골라 담기">✨</button>
         <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="바로 미니토크 펼치기">✍️</button>
         <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
-        <button type="button" class="fsb-w-icon-btn fsb-w-collapse" title="왼쪽 책갈피로 접기">◀</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-collapse" title="왼쪽 색깔 막대로 접기">◀</button>
       </div>
     </div>
     <div class="fsb-w-quote">${quoteHtml}</div>
@@ -996,31 +1005,61 @@ function renderMemoryWidget() {
   renderInlineTalkPanel(widget, charKey, displayName);
   renderWaitHighlightPanel(widget, charKey, displayName);
 
-  // 왼쪽으로 스와이프하면 책갈피로 쏙 접힘
-  let swipeStartX = 0;
-  let swipeStartY = 0;
+  // 펼친 상태에서도 왼쪽으로 밀면 접히고, 위아래 드래그로 위치 이동 가능
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartTop = bookmarkTopPct;
+  let openDragging = false;
+  let openMoved = false;
+
   widget.onpointerdown = (e) => {
     if (e.target.closest("button, input")) return;
-    swipeStartX = e.clientX;
-    swipeStartY = e.clientY;
+    openDragging = true;
+    openMoved = false;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragStartTop = bookmarkTopPct;
+  };
+  widget.onpointermove = (e) => {
+    if (!openDragging) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) openMoved = true;
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+      const deltaPct = (dy / Math.max(300, window.innerHeight)) * 100;
+      bookmarkTopPct = Math.max(8, Math.min(82, dragStartTop + deltaPct));
+      dock.style.top = `${bookmarkTopPct}dvh`;
+    }
   };
   widget.onpointerup = (e) => {
-    if (!swipeStartX) return;
-    const dx = e.clientX - swipeStartX;
-    const dy = e.clientY - swipeStartY;
-    swipeStartX = 0;
-    swipeStartY = 0;
+    if (!openDragging) return;
+    openDragging = false;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
     if (dx < -45 && Math.abs(dy) < 40) {
+      justExpandedAt = Date.now();
       widgetCollapsed = true;
       inlineTalkOpen = false;
       waitPanelOpen = false;
       saveBookmarkState();
       playSfx("flip");
       renderMemoryWidget();
+      return;
     }
+    if (openMoved) {
+      justExpandedAt = Date.now();
+      saveBookmarkState();
+    }
+  };
+  widget.onpointercancel = () => {
+    openDragging = false;
   };
 
   widget.onclick = async (e) => {
+    if (Date.now() - justExpandedAt < 300) {
+      e.stopPropagation();
+      return;
+    }
     if (e.target.closest(".fsb-w-photo-wrap")) {
       e.stopPropagation();
       openPhotoLightbox(charKey);
