@@ -1751,7 +1751,7 @@ function injectMessageButtons() {
     if (!btn) {
       btn = document.createElement("div");
       btn.className = "mes_button fsb_scrap_btn";
-      btn.textContent = "💌";
+      btn.innerHTML = `<span class="cat-emoji-icon">💌</span>`;
       btn.title = "추억 보관함에 저장";
       btn.addEventListener("pointerdown", () => captureChatSelection());
       btn.addEventListener("click", (e) => {
@@ -1766,7 +1766,7 @@ function injectMessageButtons() {
     if (!povBtn && !chat[mesid].is_user) {
       povBtn = document.createElement("div");
       povBtn.className = "mes_button fsb_scrap_btn fsb_pov_btn";
-      povBtn.textContent = "🪞";
+      povBtn.innerHTML = `<span class="cat-emoji-icon">🪞</span>`;
       povBtn.title = "이 장면 캐릭터 내면 독백 보기";
       povBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1894,6 +1894,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
 const povInFlightMap = new Map();
 
 async function openPovMirrorPopup(mesid, btnEl) {
+  const iconEl = btnEl?.querySelector?.(".cat-emoji-icon") || btnEl;
   const charKey = getCurrentCharKey();
   if (!charKey || !chat[mesid]) {
     toastr?.info?.("캐릭터 채팅방에서만 사용할 수 있어요.");
@@ -1905,7 +1906,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
     if (Date.now() - existingJob.startedAt < 600) return;
     existingJob.cancelled = true;
     povInFlightMap.delete(jobKey);
-    if (btnEl) btnEl.textContent = "🪞";
+    if (iconEl) iconEl.textContent = "🪞";
     playSfx("blip");
     toastr?.info?.("내면 독백 생성을 취소했어요.");
     return;
@@ -1917,20 +1918,20 @@ async function openPovMirrorPopup(mesid, btnEl) {
 
   const job = { cancelled: false, startedAt: Date.now() };
   povInFlightMap.set(jobKey, job);
-  if (btnEl) btnEl.textContent = "⏳";
+  if (iconEl) iconEl.textContent = "⏳";
   toastr?.info?.(`🪞 ${displayName}의 내면 독백을 뒤에서 작성 중이에요! (다시 누르면 취소)`);
 
   try {
     const text = await generatePovMirror(charKey, mesid);
     if (job.cancelled) return;
     if (!text) {
-      if (btnEl) btnEl.textContent = "🪞";
+      if (iconEl) iconEl.textContent = "🪞";
       toastr?.warning?.("내면 독백을 생성하지 못했습니다.");
       return;
     }
     const meta = await summarizePovMeta(displayName, text);
     if (job.cancelled) return;
-    if (btnEl) btnEl.textContent = "🪞";
+    if (iconEl) iconEl.textContent = "🪞";
     playSfx("save");
     if (typeof toastr !== "undefined") {
       toastr.success(
@@ -1947,7 +1948,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
     }
   } catch (err) {
     if (job.cancelled) return;
-    if (btnEl) btnEl.textContent = "🪞";
+    if (iconEl) iconEl.textContent = "🪞";
     toastr?.error?.(err?.message || "내면 독백 생성에 실패했습니다.");
   } finally {
     if (povInFlightMap.get(jobKey) === job) {
