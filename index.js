@@ -366,7 +366,7 @@ async function fileToCleanDataUrl(file) {
   const img = await loadImgFromSrc(url);
   URL.revokeObjectURL(url);
   if (!img) throw new Error("이미지를 불러오지 못했습니다.");
-  const maxSide = 320;
+  const maxSide = 480;
   const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
   const w = Math.max(1, Math.round(img.width * scale));
   const h = Math.max(1, Math.round(img.height * scale));
@@ -506,6 +506,16 @@ function detectMoodFromText(text) {
   return "normal";
 }
 
+const WHISPER_ANGLES = [
+  "지금 상황 속에서 상대(유저)의 사소한 표정·말투·버릇 하나에 문득 시선이 머무는 생각",
+  "겉으로는 내색하지 않지만 마음 한구석에 숨기고 있는 솔직한 감정(서운함·애정·질투·걱정 등)",
+  "현재 대화를 넘어서 문득 스친 과거의 기억이나, 앞으로 둘 사이에 바라는 소소한 바람",
+  "상대에게 차마 입 밖으로 꺼내지 못하고 속으로만 삼킨 말 한마디",
+  "지금 분위기에서 살짝 비껴난, 캐릭터 특유의 현실적이거나 엉뚱한 딴생각",
+  "상대의 행동이나 반응이 의외로 귀엽거나 안쓰럽게 느껴지는 순간의 속마음",
+  "이 상황이 끝나고 나면 무엇을 하고 싶은지, 혼자 속으로 계산하거나 기대하는 생각",
+];
+
 async function generateWhisperFromChat(charKey, prevWhispers = []) {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
@@ -514,22 +524,30 @@ async function generateWhisperFromChat(charKey, prevWhispers = []) {
   const snippet = isCurrentRoom ? getRecentChatSnippet(6) : "";
   if (!snippet && !ch?.description && !ch?.personality) return "";
 
-  const scrapsText = (entry.scraps || []).slice(0, 2).map((s) => (s.translatedText || s.originalText || "").slice(0, 80)).join(" / ");
-  const avoidText = prevWhispers.length ? `\n이미 나온 속마음(절대 겹치지 않게 다른 각도로 쓰세요): ${prevWhispers.slice(-4).join(" | ")}` : "";
+  const scrapsText = (entry.scraps || []).slice(0, 3).map((s) => (s.translatedText || s.originalText || "").slice(0, 80)).join(" / ");
+  const lastDiary = (entry.diaries || [])[0]?.text?.slice(0, 100) || "";
+  const angleIdx = (prevWhispers.length + Math.floor(Math.random() * 2)) % WHISPER_ANGLES.length;
+  const angleGuide = WHISPER_ANGLES[angleIdx];
+  const avoidText = prevWhispers.length
+    ? `\n이미 나온 속마음 (단어·감정·결론이 비슷하면 절대 안 됨. 완전히 다른 내용으로 쓰세요):\n- ${prevWhispers.slice(-8).join("\n- ")}`
+    : "";
 
   const prompt = [
-    `당신은 '${ch?.name || entry.name}'입니다. 아래 캐릭터 성격, 말투, 현재 상황에 완벽히 어우러지는 '현재 속마음' 1~2문장(50자 이내)을 캐릭터 성격 그대로 한국어로 적으세요.`,
+    `당신은 '${ch?.name || entry.name}'입니다. 캐릭터의 성격·말투·서사가 살아있는 '속마음' 1~2문장(55자 이내)을 한국어로 적으세요.`,
+    `이번 속마음의 초점: ${angleGuide}`,
+    "중요 규칙: 방금 직전 대사의 단어만 똑같이 반복하지 말고, 캐릭터가 평소 품고 있을 법한 생각이나 다른 각도의 내면을 보여주세요.",
     `캐릭터 설명: ${(ch?.description || "").slice(0, 600)}`,
     `성격: ${(ch?.personality || "").slice(0, 300)}`,
     scrapsText ? `쌓인 기억: ${scrapsText}` : "",
-    snippet ? `방금 대화:\n${snippet}` : ch?.first_mes ? `첫 인사/상황:\n${stripInfoBlocks(ch.first_mes).slice(0, 300)}` : "",
+    lastDiary ? `최근 기록: ${lastDiary}` : "",
+    snippet ? `최근 대화 흐름:\n${snippet}` : ch?.first_mes ? `첫 인사/상황:\n${stripInfoBlocks(ch.first_mes).slice(0, 300)}` : "",
     avoidText,
     "설명이나 따옴표 없이 속마음 1~2문장만 출력:",
   ]
     .filter(Boolean)
     .join("\n");
 
-  const raw = await callProfileAI([{ role: "user", content: prompt }], 140);
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 150);
   return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
 }
 
@@ -2180,7 +2198,97 @@ async function previewPhotocardPng(entry, scrap, themeName = "retro") {
   }
 }
 
-/* ==================== 메인 모달 (인트로 게임 + 포토카드첩 + 도트·분위기 커스텀) ==================== */
+/* ==================== 사진 크게 보기 라이트박스 ==================== */
+
+async function openPhotoLightbox(charKey) {
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  if (!entry) return;
+  const photos = await getGalleryPhotos(charKey);
+  const items = [];
+  if (entry.avatar) {
+    items.push({ id: "", url: getThumbnailUrl("avatar", entry.avatar), label: "기본 프사" });
+  }
+  photos.forEach((p, idx) => {
+    items.push({ id: p.id, url: p.dataUrl, label: `갤러리 ${idx + 1} / ${photos.length}` });
+  });
+  if (items.length === 0) {
+    toastr?.info?.("표시할 사진이 없어요.");
+    return;
+  }
+
+  let curIdx = entry.selectedPhotoId ? items.findIndex((it) => it.id === entry.selectedPhotoId) : 0;
+  if (curIdx < 0) curIdx = 0;
+
+  playSfx("open");
+  const overlay = document.createElement("div");
+  overlay.className = "fsb_lightbox";
+
+  const close = () => {
+    playSfx("blip");
+    document.removeEventListener("keydown", onKey);
+    overlay.remove();
+  };
+
+  const render = () => {
+    const it = items[curIdx];
+    const multi = items.length > 1;
+    overlay.innerHTML = `
+      <div class="fsb_lightbox_inner">
+        <div class="fsb_lightbox_img_wrap">
+          ${multi ? `<button type="button" class="fsb_lightbox_nav" id="fsb_lb_prev" title="이전 사진">◀</button>` : ""}
+          <img class="fsb_lightbox_img" src="${escapeHtml(it.url)}" alt="" />
+          ${multi ? `<button type="button" class="fsb_lightbox_nav" id="fsb_lb_next" title="다음 사진">▶</button>` : ""}
+        </div>
+        <div class="fsb_lightbox_footer">
+          <span>${escapeHtml(getDisplayName(entry))} · ${escapeHtml(it.label)} (${curIdx + 1}/${items.length})</span>
+          <button type="button" class="fsb_lightbox_close" id="fsb_lb_close">✕ 닫기</button>
+        </div>
+      </div>
+    `;
+    overlay.querySelector("#fsb_lb_close").onclick = close;
+    const prevBtn = overlay.querySelector("#fsb_lb_prev");
+    const nextBtn = overlay.querySelector("#fsb_lb_next");
+    if (prevBtn) {
+      prevBtn.onclick = (e) => {
+        e.stopPropagation();
+        playSfx("flip");
+        curIdx = (curIdx - 1 + items.length) % items.length;
+        render();
+      };
+    }
+    if (nextBtn) {
+      nextBtn.onclick = (e) => {
+        e.stopPropagation();
+        playSfx("flip");
+        curIdx = (curIdx + 1) % items.length;
+        render();
+      };
+    }
+  };
+
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowLeft" && items.length > 1) {
+      playSfx("flip");
+      curIdx = (curIdx - 1 + items.length) % items.length;
+      render();
+    } else if (e.key === "ArrowRight" && items.length > 1) {
+      playSfx("flip");
+      curIdx = (curIdx + 1) % items.length;
+      render();
+    }
+  };
+
+  overlay.onclick = (e) => {
+    if (e.target === overlay) close();
+  };
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(overlay);
+  render();
+}
+
+/* ==================== 메인 모달 (스크랩북 + 일기·독백 + 프사·갤러리) ==================== */
 
 async function openScrapbookModal(initialTab = "cards") {
   const s = getSettings();
@@ -2261,6 +2369,9 @@ async function openScrapbookModal(initialTab = "cards") {
           </div>
         </div>
         <div class="fsb_header_right">
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_toggle_widget" title="채팅방 상단 바 표시 켜기/끄기">
+            ${s.showMemoryWidget ? "📌 상단바 ON" : "📌 상단바 OFF"}
+          </button>
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_toggle_sfx" title="ASMR 효과음 켜기/끄기">
             ${s.sfxEnabled ? "🔊 ASMR ON" : "🔇 효과음 OFF"}
           </button>
@@ -2311,6 +2422,16 @@ async function openScrapbookModal(initialTab = "cards") {
       selectedKey = e.target.value;
       activeTag = "전체";
       searchQuery = "";
+      renderModal();
+    };
+
+    modal.querySelector("#fsb_toggle_widget").onclick = () => {
+      s.showMemoryWidget = !s.showMemoryWidget;
+      saveSettingsDebounced();
+      const cb = document.getElementById("fsb_show_widget");
+      if (cb) cb.checked = s.showMemoryWidget;
+      playSfx("blip");
+      renderMemoryWidget();
       renderModal();
     };
 
@@ -2373,8 +2494,8 @@ async function openScrapbookModal(initialTab = "cards") {
 
     const avatarEl = modal.querySelector(".fsb_char_avatar");
     if (avatarEl) {
-      avatarEl.title = "클릭하면 지금 상황의 속마음을 들을 수 있어요!";
-      avatarEl.onclick = triggerWhisper;
+      avatarEl.title = "클릭하면 사진을 크게 볼 수 있어요!";
+      avatarEl.onclick = () => openPhotoLightbox(selectedKey);
     }
     const wBtnEl = modal.querySelector("#fsb_modal_whisper_btn");
     if (wBtnEl) wBtnEl.onclick = triggerWhisper;
@@ -2779,7 +2900,7 @@ async function openScrapbookModal(initialTab = "cards") {
 
         <div class="fsb_gallery_stage">
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_gal_prev" ${photos.length === 0 ? "disabled" : ""} title="이전 사진">◀</button>
-          <div class="fsb_gallery_preview">
+          <div class="fsb_gallery_preview" id="fsb_gal_preview_zoom" title="클릭하면 사진을 크게 볼 수 있어요!">
             ${currentUrl ? `<img src="${escapeHtml(currentUrl)}" alt="" />` : "📷"}
             <span class="fsb_gallery_badge">${activeIdx >= 0 ? `${activeIdx + 1} / ${photos.length}` : "기본 프사"}</span>
           </div>
@@ -2856,6 +2977,9 @@ async function openScrapbookModal(initialTab = "cards") {
       renderModal();
     };
 
+    body.querySelector("#fsb_gal_preview_zoom").onclick = () => {
+      openPhotoLightbox(selectedKey);
+    };
     body.querySelector("#fsb_p_default").onclick = () => {
       playSfx("blip");
       selectPhoto("");
