@@ -1792,6 +1792,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
       <div class="fsb_btn_row">
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_ai_meta">✨ 상황·태그 자동추천</button>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
+        <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_fs">⛶ 크게 보기</button>
       </div>
     </div>
     <div class="fsb_pov_meta_inputs">
@@ -1800,6 +1801,14 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     </div>
     <div class="fsb_pov_popup_body" id="fsb_pov_body">${escapeHtml(generatedText)}</div>
   `;
+
+  box.querySelector("#fsb_pov_fs").onclick = (e) => {
+    playSfx("blip");
+    const popupEl = box.closest("dialog, .popup, popup");
+    if (!popupEl) return;
+    const isFull = popupEl.classList.toggle("fsb_fullscreen_popup");
+    e.currentTarget.textContent = isFull ? "🗗 원래 크기" : "⛶ 크게 보기";
+  };
 
   const sumInput = box.querySelector("#fsb_pov_summary");
   const tagInput = box.querySelector("#fsb_pov_tags");
@@ -2591,8 +2600,8 @@ async function openScrapbookModal(initialTab = "cards") {
           <button type="button" class="menu_button fsb_mini_btn" id="fsb_reset_char" title="이 캐릭터 노트 초기화">
             🗑️ 초기화
           </button>
-          <button type="button" class="menu_button fsb_mini_btn" id="fsb_toggle_fs">
-            ${isFullscreen ? "✕ 축소" : "⛶ 크게 보기"}
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_toggle_fs" title="창 크게 보기 / 원래 크기">
+            ${isFullscreen ? "🗗 원래 크기" : "⛶ 크게 보기"}
           </button>
         </div>
       </div>
@@ -2825,6 +2834,8 @@ async function openScrapbookModal(initialTab = "cards") {
     modal.querySelector("#fsb_toggle_fs").onclick = () => {
       playSfx("blip");
       isFullscreen = !isFullscreen;
+      const popupEl = modal.closest("dialog, .popup, popup");
+      if (popupEl) popupEl.classList.toggle("fsb_fullscreen_popup", isFullscreen);
       renderModal();
     };
 

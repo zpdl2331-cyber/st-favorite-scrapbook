@@ -453,8 +453,9 @@
   box-sizing: border-box;
 }
 .fsb_modal.fsb_fullscreen {
-  max-height: 92vh !important;
-  height: 92vh !important;
+  max-height: none !important;
+  height: 100% !important;
+  flex: 1 !important;
 }
 popup.fsb_popup_wide,
 .popup.fsb_popup_wide,
@@ -462,12 +463,20 @@ dialog.fsb_popup_wide {
   width: 96vw !important;
   max-width: 1080px !important;
 }
+.popup.fsb_fullscreen_popup,
+dialog.fsb_fullscreen_popup,
+popup.fsb_fullscreen_popup,
 .popup:has(.fsb_fullscreen),
 dialog:has(.fsb_fullscreen) {
-  width: 98vw !important;
-  max-width: 98vw !important;
-  height: 95vh !important;
-  max-height: 95vh !important;
+  width: 99vw !important;
+  max-width: 99vw !important;
+  height: 96dvh !important;
+  max-height: 96dvh !important;
+  margin: 0 !important;
+}
+.popup.fsb_fullscreen_popup .fsb_pov_popup_body,
+dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
+  max-height: 76dvh;
 }
 
 .fsb_modal .menu_button {
@@ -1416,9 +1425,6 @@ dialog:has(.fsb_fullscreen) {
     width: 100%;
     justify-content: flex-start;
     gap: 5px;
-  }
-  #fsb_toggle_fs {
-    display: none !important;
   }
   .fsb_whisper_bubble {
     font-size: 0.83em;
