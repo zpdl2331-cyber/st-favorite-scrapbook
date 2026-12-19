@@ -3219,12 +3219,18 @@ async function openScrapbookModal(initialTab = "cards") {
       btn.textContent = "⏳ 추천 중...";
       try {
         const ch = characters.find((c) => (c.avatar || "") === selectedKey);
+        const snippet = selectedKey === getCurrentCharKey() ? getRecentChatSnippet(3) : "";
         const prompt = [
-          `캐릭터 '${ch?.name || entry.name}'의 채팅방 입력창에 띄울 분위기 있는 안내 문구 1줄(25자 이내, 한국어)만 작성하세요.`,
-          "예: 고스트와 긴장감 넘치는 대화를 이어가세요...",
-          `캐릭터 성격: ${(ch?.personality || ch?.description || "").slice(0, 400)}`,
+          `캐릭터 '${getDisplayName(entry)}' 채팅방의 메시지 입력창에 띄워둘 짧은 안내 문구(22자 이내, 한국어)를 1개만 작성하세요.`,
+          "절대 금지: '차가운 시선', '숨겨진 진실', '은밀한 대화', '~하십시오' 같은 오글거리거나 촌스러운 판타지 광고 문투.",
+          "스타일: 담백하고 자연스럽게, 지금 채팅 상황이나 캐릭터 말투가 살짝 묻어나는 한 줄.",
+          "좋은 예시: 무전 너머로 뭐라고 건넬까? / 그에게 다음 말을 이어가 보세요 / 오늘 밤, 고스트에게 남길 한마디",
+          `캐릭터 성격: ${(ch?.personality || ch?.description || "").slice(0, 350)}`,
+          snippet ? `현재 대화 분위기:\n${snippet.slice(0, 350)}` : "",
           "따옴표나 설명 없이 1줄만 출력:",
-        ].join("\n");
+        ]
+          .filter(Boolean)
+          .join("\n");
         const rec = await callProfileAI([{ role: "user", content: prompt }], 80);
         const clean = rec.replace(/^["'「]+|["'」]+$/g, "").trim();
         if (clean) body.querySelector("#fsb_c_ph").value = clean;
