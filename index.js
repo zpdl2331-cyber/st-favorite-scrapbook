@@ -2411,7 +2411,7 @@ async function openScrapbookModal(initialTab = "cards") {
       <div class="fsb_tabs">
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">📸 스크랩북 (${scraps.length})</button>
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">📖 일기·독백 (${(entry.diaries || []).length})</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">🖼️ 프사·갤러리</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">🖼️ 프사·꾸미기</button>
       </div>
 
       <div id="fsb_tab_body"></div>
