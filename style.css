@@ -96,10 +96,9 @@
   gap: 3px;
   padding: 5px 8px;
   border-radius: 0 12px 12px 0;
-  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.92));
+  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.95));
   border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
   border-left: 4px solid #ff7fb2;
-  backdrop-filter: blur(12px);
   color: var(--SmartThemeBodyColor, inherit);
   font-size: 0.83em;
   cursor: pointer;
@@ -245,9 +244,8 @@
   margin: 4px 0 0 0;
   padding: 6px 8px;
   border-radius: 10px;
-  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.92));
+  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.95));
   border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.28));
-  backdrop-filter: blur(12px);
   color: var(--SmartThemeBodyColor, inherit);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
   display: flex;
@@ -1011,7 +1009,6 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   font-weight: 700;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
   cursor: pointer;
-  backdrop-filter: blur(8px);
 }
 .fsb_float_scrap_btn:hover {
   transform: translateY(-1px);
@@ -1024,9 +1021,8 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   margin: 4px 0 0 0;
   padding: 6px 8px;
   border-radius: 10px;
-  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.94));
+  background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.96));
   border: 1px solid var(--SmartThemeBorderColor, rgba(255, 160, 200, 0.35));
-  backdrop-filter: blur(12px);
   color: var(--SmartThemeBodyColor, inherit);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
   display: flex;

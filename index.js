@@ -1590,8 +1590,10 @@ function removeGenBadge() {
   renderMemoryWidget();
 }
 
-function isMessageScraped(entry, mesText) {
-  if (!entry || !mesText) return false;
+function isMessageScraped(entry, mesText, mesid = null) {
+  if (!entry) return false;
+  if (mesid !== null && entry.scraps.some((sc) => sc.mesid === mesid)) return true;
+  if (!mesText) return false;
   const norm = mesText.replace(/\s+/g, " ").trim();
   return entry.scraps.some((sc) => {
     const orig = (sc.originalText || "").replace(/\s+/g, " ").trim();
@@ -1691,8 +1693,9 @@ function captureChatSelection() {
 if (typeof document !== "undefined" && !window.__fsbSelectionListenerBound) {
   window.__fsbSelectionListenerBound = true;
   document.addEventListener("selectionchange", () => {
+    if (!getSettings().showFloatSelectionBtn) return;
     clearTimeout(floatScrapBtnTimer);
-    floatScrapBtnTimer = setTimeout(captureChatSelection, 90);
+    floatScrapBtnTimer = setTimeout(captureChatSelection, 220);
   });
   let outDownX = 0;
   let outDownY = 0;
@@ -1776,7 +1779,7 @@ function injectMessageButtons() {
       btnHost.appendChild(povBtn);
     }
 
-    const scraped = isMessageScraped(entry, chat[mesid].mes || "");
+    const scraped = isMessageScraped(entry, chat[mesid].mes || "", mesid);
     btn.classList.toggle("fsb_scraped", scraped);
   });
 }
@@ -3769,8 +3772,10 @@ jQuery(async () => {
 
   const chatEl = document.getElementById("chat");
   if (chatEl && !chatObserver) {
+    let chatMutTimer = null;
     chatObserver = new MutationObserver(() => {
-      injectMessageButtons();
+      clearTimeout(chatMutTimer);
+      chatMutTimer = setTimeout(injectMessageButtons, 180);
     });
     chatObserver.observe(chatEl, { childList: true });
   }
