@@ -1514,9 +1514,9 @@ function positionFloatScrapBtn(sel) {
     btn.style.display = "inline-flex";
     const btnW = btn.offsetWidth || 124;
     const left = Math.min(window.innerWidth - btnW - 10, Math.max(10, rect.left));
-    let top = rect.bottom + 10;
+    let top = rect.bottom + 54;
     if (top + 42 > window.innerHeight) {
-      top = Math.max(10, rect.top - 42);
+      top = Math.max(10, rect.top - 54);
     }
     btn.style.left = `${Math.round(left)}px`;
     btn.style.top = `${Math.round(top)}px`;
