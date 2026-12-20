@@ -3373,20 +3373,25 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
         }
       </div>
       <div class="fsb_ctx_foot">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           ${
             currentItems.length > 0 && !fromSnapshot
-              ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_save_snap">💾 이 회상 장면 소장</button>`
+              ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_save_snap">📚 서사책장에 꽂기</button>`
               : ""
           }
           ${
             fromSnapshot
               ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_reload_orig">🔄 원본 채팅에서 다시 찾기</button>
-                 <button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_del_snap">🗑️ 소장 해제</button>`
+                 <button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_del_snap">🗑️ 책장에서 빼기</button>`
+              : ""
+          }
+          ${
+            isCtxFullscreen
+              ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_close_fs">✕ 닫기</button>`
               : ""
           }
         </div>
-        ${isSaved && !fromSnapshot ? `<span class="fsb_hint">이미 소장된 장면이 있어요</span>` : ""}
+        ${isSaved && !fromSnapshot ? `<span class="fsb_hint">이미 서사책장에 꽂혀 있어요</span>` : ""}
       </div>
     `;
 
@@ -3427,6 +3432,16 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
       };
     }
 
+    const fsCloseBtn = box.querySelector("#fsb_ctx_close_fs");
+    if (fsCloseBtn) {
+      fsCloseBtn.onclick = () => {
+        playSfx("blip");
+        isCtxFullscreen = false;
+        box.classList.remove("is-fullscreen");
+        box.closest(".popup, dialog")?.querySelector(".popup-button-ok")?.click();
+      };
+    }
+
     const saveSnapBtn = box.querySelector("#fsb_ctx_save_snap");
     if (saveSnapBtn) {
       saveSnapBtn.onclick = () => {
@@ -3439,7 +3454,7 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
           saveStore(st);
           sc.contextSnapshot = target.contextSnapshot;
           playSfx("save");
-          toastr?.success?.("이 앞뒤 장면을 노트에 소장했어요! (채팅방을 지워도 남아있어요)");
+          toastr?.success?.("📚 서사책장에 꽂았어요! (채팅방을 지워도 남아있어요)");
           onUpdated?.();
           renderViewer(true);
         }
@@ -3527,7 +3542,7 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
-  let activeTab = ["diary", "timeline", "custom"].includes(initialTab) ? initialTab : "cards"; // cards | diary | timeline | custom
+  let activeTab = ["bookshelf", "diary", "timeline", "custom"].includes(initialTab) ? initialTab : "cards"; // cards | bookshelf | diary | timeline | custom
   let diarySubTab = "diary"; // diary | pov
   let timelineScrollTop = 0;
   let highlightScrapId = "";
@@ -3554,17 +3569,10 @@ async function openScrapbookModal(initialTab = "cards") {
     const talkHistory = entry.talkHistory || [];
 
     const allTags = new Set(["전체"]);
-    if (scraps.some((sc) => sc.contextSnapshot?.items?.length)) {
-      allTags.add("📖📌 소장 회상");
-    }
     scraps.forEach((sc) => (sc.tags || []).forEach((t) => allTags.add(t)));
 
     const filtered = scraps.filter((sc) => {
-      if (activeTag === "📖📌 소장 회상") {
-        if (!sc.contextSnapshot?.items?.length) return false;
-      } else if (activeTag !== "전체" && !(sc.tags || []).includes(activeTag)) {
-        return false;
-      }
+      if (activeTag !== "전체" && !(sc.tags || []).includes(activeTag)) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         const hay = `${sc.originalText || ""} ${sc.translatedText || ""} ${sc.memo || ""} ${(sc.tags || []).join(" ")}`.toLowerCase();
@@ -3643,10 +3651,26 @@ async function openScrapbookModal(initialTab = "cards") {
       </div>
 
       <div class="fsb_tabs">
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">💌 스크랩</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">🪞 일기·독백</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "timeline" ? "active" : ""}" data-tab="timeline">🎬 연대기</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">🎨 꾸미기</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">
+          <span class="fsb_tab_ico">💌</span>
+          <span class="fsb_tab_txt">스크랩</span>
+        </button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "bookshelf" ? "active" : ""}" data-tab="bookshelf">
+          <span class="fsb_tab_ico">📚</span>
+          <span class="fsb_tab_txt">서사책장</span>
+        </button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">
+          <span class="fsb_tab_ico">🪞</span>
+          <span class="fsb_tab_txt">일기·독백</span>
+        </button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "timeline" ? "active" : ""}" data-tab="timeline">
+          <span class="fsb_tab_ico">🎬</span>
+          <span class="fsb_tab_txt">연대기</span>
+        </button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">
+          <span class="fsb_tab_ico">🎨</span>
+          <span class="fsb_tab_txt">꾸미기</span>
+        </button>
       </div>
 
       <div id="fsb_tab_body"></div>
@@ -3856,11 +3880,86 @@ async function openScrapbookModal(initialTab = "cards") {
 
     if (activeTab === "cards") {
       renderCardsTab(body, entry, displayName, visualUrl, scraps, allTags, filtered);
+    } else if (activeTab === "bookshelf") {
+      renderBookshelfTab(body, entry, displayName, scraps);
     } else if (activeTab === "diary" || activeTab === "timeline") {
       renderDiaryTab(body, entry, displayName, activeTab === "timeline");
     } else {
       renderCustomTab(body, entry);
     }
+  }
+
+  function renderBookshelfTab(body, entry, displayName, scraps) {
+    const books = (scraps || [])
+      .filter((sc) => sc.contextSnapshot?.items?.length)
+      .slice()
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+    body.innerHTML = `
+      <div class="fsb_section_box">
+        <div>
+          <b>📚 ${escapeHtml(displayName)}의 서사책장 (${books.length})</b>
+          <div class="fsb_hint" style="margin-top:2px;">소설처럼 다시 읽고 싶어 꽂아둔 앞뒤 장면 모음입니다.</div>
+        </div>
+        ${
+          books.length === 0
+            ? `<div class="fsb_empty_state">아직 서사책장에 꽂힌 장면이 없어요 📚<br/><b>💌 스크랩</b> 카드에서 <b>📖 버튼</b>을 눌러 앞뒤 장면을 펼쳐본 뒤 <b>📚 서사책장에 꽂기</b>를 눌러보세요!</div>`
+            : books
+                .map((sc) => {
+                  const snap = sc.contextSnapshot;
+                  const items = snap.items || [];
+                  const headline = String(sc.translatedText || sc.originalText || "").replace(/\s+/g, " ").trim();
+                  const firstLine = String(items[0]?.transText || items[0]?.text || "").replace(/\s+/g, " ").trim();
+                  return `
+                    <div class="fsb_book_card" data-book-scid="${escapeHtml(sc.id)}">
+                      <div class="fsb_book_head">
+                        <span class="fsb_hint">📅 ${formatDateKo(sc.createdAt)} · 총 ${items.length}개 장면</span>
+                        <div style="display:flex;gap:4px;align-items:center;">
+                          <button type="button" class="menu_button fsb_mini_btn fsb_book_read">📖 소설처럼 읽기</button>
+                          <button type="button" class="menu_button fsb_mini_btn fsb_book_jump" title="스크랩 카드로 이동">↗️</button>
+                          <button type="button" class="menu_button fsb_mini_btn fsb_book_del" title="책장에서 빼기">🗑️</button>
+                        </div>
+                      </div>
+                      <div style="font-weight:700;font-size:0.93em;">“${escapeHtml(headline.length > 54 ? headline.slice(0, 54) + "…" : headline)}”</div>
+                      ${firstLine ? `<div class="fsb_book_preview">${escapeHtml(firstLine)}</div>` : ""}
+                    </div>`;
+                })
+                .join("")
+        }
+      </div>
+    `;
+
+    body.querySelectorAll(".fsb_book_card").forEach((card) => {
+      const scId = card.getAttribute("data-book-scid");
+      card.querySelector(".fsb_book_read").onclick = () => {
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        const targetSc = (en.scraps || []).find((x) => x.id === scId);
+        if (targetSc) {
+          openContextViewerPopup(selectedKey, targetSc, () => renderModal());
+        }
+      };
+      card.querySelector(".fsb_book_jump").onclick = () => {
+        playSfx("flip");
+        highlightScrapId = scId;
+        activeTab = "cards";
+        activeTag = "전체";
+        searchQuery = "";
+        renderModal();
+      };
+      card.querySelector(".fsb_book_del").onclick = () => {
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        const targetSc = (en.scraps || []).find((x) => x.id === scId);
+        if (targetSc) {
+          delete targetSc.contextSnapshot;
+          saveStore(st);
+          toastr?.info?.("서사책장에서 뺐어요.");
+          renderModal();
+        }
+      };
+    });
   }
 
   function renderDiaryTab(body, entry, displayName, isTimelineOnly = false) {
