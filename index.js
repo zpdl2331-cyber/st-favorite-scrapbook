@@ -169,12 +169,67 @@ function playSfx(type = "blip") {
   } catch {}
 }
 
+const MIGRATED_FLAG_KEY = "fsb_data_v1_migrated";
+let storeInitialized = false;
+
+function mergeCharEntries(srv, loc) {
+  if (!srv) return loc;
+  if (!loc) return srv;
+  const mergeById = (a = [], b = []) => {
+    const map = new Map();
+    [...a, ...b].forEach((item) => {
+      if (item?.id && !map.has(item.id)) map.set(item.id, item);
+    });
+    return Array.from(map.values()).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+  };
+  return {
+    ...loc,
+    ...srv,
+    nickname: srv.nickname || loc.nickname || "",
+    placeholder: srv.placeholder || loc.placeholder || "",
+    lastWhisper: srv.lastWhisper || loc.lastWhisper || "",
+    selectedPhotoId: srv.selectedPhotoId || loc.selectedPhotoId || "",
+    relationSummary: srv.relationSummary || loc.relationSummary || "",
+    totalTurnsSeen: Math.max(Number(srv.totalTurnsSeen) || 0, Number(loc.totalTurnsSeen) || 0),
+    scraps: mergeById(srv.scraps, loc.scraps),
+    diaries: mergeById(srv.diaries, loc.diaries),
+    photos: mergeById(srv.photos, loc.photos),
+    talkHistory: (srv.talkHistory?.length ? srv.talkHistory : loc.talkHistory) || [],
+  };
+}
+
 function loadStore() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    if (!parsed.chars || typeof parsed.chars !== "object") parsed.chars = {};
-    return parsed;
+    const s = getSettings();
+    if (!s.charData || typeof s.charData !== "object") {
+      s.charData = { chars: {} };
+    }
+    if (!s.charData.chars || typeof s.charData.chars !== "object") {
+      s.charData.chars = {};
+    }
+
+    // 기존 localStorage에 남아있던 기록을 서버(extension_settings)와 1회 자동 병합
+    if (!storeInitialized) {
+      storeInitialized = true;
+      const alreadyMigrated = localStorage.getItem(MIGRATED_FLAG_KEY) === "1";
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw && !alreadyMigrated) {
+        try {
+          const localParsed = JSON.parse(raw);
+          if (localParsed?.chars && typeof localParsed.chars === "object") {
+            let mergedAny = false;
+            for (const [k, locEntry] of Object.entries(localParsed.chars)) {
+              if (!locEntry) continue;
+              s.charData.chars[k] = mergeCharEntries(s.charData.chars[k], locEntry);
+              mergedAny = true;
+            }
+            if (mergedAny) saveSettingsDebounced();
+          }
+          localStorage.setItem(MIGRATED_FLAG_KEY, "1");
+        } catch {}
+      }
+    }
+    return s.charData;
   } catch {
     return { chars: {} };
   }
@@ -182,10 +237,15 @@ function loadStore() {
 
 function saveStore(store) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    const s = getSettings();
+    s.charData = store && typeof store === "object" ? store : { chars: {} };
+    saveSettingsDebounced();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s.charData));
+      localStorage.setItem(MIGRATED_FLAG_KEY, "1");
+    } catch {}
   } catch (e) {
-    console.warn("[정실노트] 저장 공간 부족:", e);
-    toastr?.warning?.("브라우저 저장 공간이 부족해 일부 저장에 실패했습니다.");
+    console.warn("[정실노트] 저장 실패:", e);
   }
 }
 
@@ -211,6 +271,7 @@ function getCharEntry(store, charKey) {
       lastChatLen: 0,
       scraps: [],
       diaries: [],
+      photos: [],
       relationSummary: "",
       currentMood: "normal",
       lastWhisper: "",
@@ -220,6 +281,7 @@ function getCharEntry(store, charKey) {
   const entry = store.chars[charKey];
   if (!Array.isArray(entry.scraps)) entry.scraps = [];
   if (!Array.isArray(entry.diaries)) entry.diaries = [];
+  if (!Array.isArray(entry.photos)) entry.photos = [];
   if (!Array.isArray(entry.talkHistory)) entry.talkHistory = [];
   if (!entry.badgeMode) entry.badgeMode = "both";
   if (entry.placeholder === undefined) entry.placeholder = "";
@@ -288,7 +350,33 @@ function openPhotoDB() {
   });
 }
 
-async function getGalleryPhotos(charKey) {
+async function uploadPhotoToServer(dataUrl) {
+  const m = String(dataUrl || "").match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+  if (!m) return "";
+  const format = m[1] === "jpg" ? "jpeg" : m[1];
+  const base64Only = m[2];
+  try {
+    const res = await fetch("/api/images/upload", {
+      method: "POST",
+      headers: getRequestHeaders(),
+      body: JSON.stringify({
+        image: base64Only,
+        format,
+        ch_name: "jeongsil_note",
+      }),
+    });
+    if (!res.ok) return "";
+    const json = await res.json().catch(() => null);
+    let path = json?.path || "";
+    if (!path) return "";
+    if (!path.startsWith("/") && !path.startsWith("http")) path = `/${path}`;
+    return path;
+  } catch {
+    return "";
+  }
+}
+
+async function getIndexedDbPhotos(charKey) {
   if (!charKey) return [];
   try {
     const db = await openPhotoDB();
@@ -307,18 +395,40 @@ async function getGalleryPhotos(charKey) {
   }
 }
 
+async function getGalleryPhotos(charKey) {
+  if (!charKey) return [];
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const serverPhotos = (entry?.photos || [])
+    .filter((p) => p?.id && p?.url)
+    .map((p) => ({ id: p.id, charKey, dataUrl: p.url, isServer: true, createdAt: p.createdAt || 0 }));
+  const localPhotos = await getIndexedDbPhotos(charKey);
+  const serverIds = new Set(serverPhotos.map((p) => p.id));
+  const merged = [...serverPhotos, ...localPhotos.filter((p) => !serverIds.has(p.id))];
+  return merged.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
 async function addGalleryPhoto(charKey, dataUrl) {
   const existing = await getGalleryPhotos(charKey);
   if (existing.length >= MAX_PHOTOS_PER_CHAR) {
     throw new Error(`캐릭터당 사진은 최대 ${MAX_PHOTOS_PER_CHAR}장까지 저장할 수 있어요.`);
   }
+  const id = `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const createdAt = Date.now();
+
+  // 1순위: SillyTavern 서버 파일 업로드 (PC ↔ 폰 100% 자동 동기화)
+  const serverUrl = await uploadPhotoToServer(dataUrl);
+  if (serverUrl) {
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    en.photos.unshift({ id, url: serverUrl, createdAt });
+    saveStore(st);
+    return { id, charKey, dataUrl: serverUrl, isServer: true, createdAt };
+  }
+
+  // 2순위 폴백: IndexedDB
   const db = await openPhotoDB();
-  const item = {
-    id: `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    charKey,
-    dataUrl,
-    createdAt: Date.now(),
-  };
+  const item = { id, charKey, dataUrl, createdAt };
   await new Promise((resolve, reject) => {
     const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
     tx.objectStore(PHOTO_STORE_NAME).put(item);
@@ -328,14 +438,78 @@ async function addGalleryPhoto(charKey, dataUrl) {
   return item;
 }
 
-async function deleteGalleryPhoto(photoId) {
-  const db = await openPhotoDB();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
-    tx.objectStore(PHOTO_STORE_NAME).delete(photoId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error("사진 삭제 실패"));
-  });
+async function deleteGalleryPhoto(photoId, charKey = "") {
+  if (charKey) {
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    if (en?.photos?.length) {
+      const next = en.photos.filter((p) => p.id !== photoId);
+      if (next.length !== en.photos.length) {
+        en.photos = next;
+        saveStore(st);
+      }
+    }
+  } else {
+    const st = loadStore();
+    let changed = false;
+    Object.values(st.chars || {}).forEach((en) => {
+      if (en?.photos?.length) {
+        const next = en.photos.filter((p) => p.id !== photoId);
+        if (next.length !== en.photos.length) {
+          en.photos = next;
+          changed = true;
+        }
+      }
+    });
+    if (changed) saveStore(st);
+  }
+  try {
+    const db = await openPhotoDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
+      tx.objectStore(PHOTO_STORE_NAME).delete(photoId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("사진 삭제 실패"));
+    });
+  } catch {}
+}
+
+let photoMigrating = false;
+async function migrateLocalPhotosToServer() {
+  if (photoMigrating) return;
+  photoMigrating = true;
+  try {
+    const allLocal = await getAllGalleryPhotos().catch(() => []);
+    if (!allLocal.length) return;
+    let moved = 0;
+    for (const lp of allLocal) {
+      if (!lp?.charKey || !lp?.dataUrl) continue;
+      const url = await uploadPhotoToServer(lp.dataUrl);
+      if (!url) continue;
+      const st = loadStore();
+      const en = getCharEntry(st, lp.charKey);
+      if (en && !en.photos.some((p) => p.id === lp.id) && en.photos.length < MAX_PHOTOS_PER_CHAR) {
+        en.photos.unshift({ id: lp.id, url, createdAt: lp.createdAt || Date.now() });
+        saveStore(st);
+      }
+      try {
+        const db = await openPhotoDB();
+        await new Promise((resolve) => {
+          const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
+          tx.objectStore(PHOTO_STORE_NAME).delete(lp.id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch {}
+      moved += 1;
+    }
+    if (moved > 0) {
+      activePhotoCache.clear();
+      renderMemoryWidget();
+    }
+  } catch {} finally {
+    photoMigrating = false;
+  }
 }
 
 async function clearCharacterPhotos(charKey) {
@@ -457,6 +631,8 @@ function getCharacterVisualUrl(entry, charKey = "") {
   if (!entry) return "";
   const key = charKey || entry.avatar || "";
   if (entry.selectedPhotoId) {
+    const srvFound = (entry.photos || []).find((p) => p.id === entry.selectedPhotoId && p.url);
+    if (srvFound) return srvFound.url;
     const cached = activePhotoCache.get(key);
     if (cached && cached.photoId === entry.selectedPhotoId && cached.dataUrl) {
       return cached.dataUrl;
@@ -2561,6 +2737,7 @@ async function openScrapbookModal(initialTab = "cards") {
   let searchQuery = "";
   let isFullscreen = false;
   let modalTalkOpen = false;
+  let cardsVisibleLimit = 50;
   const openTimelineMonths = new Set();
   const openTimelineDays = new Set();
   let timelineInitKey = "";
@@ -3199,6 +3376,7 @@ async function openScrapbookModal(initialTab = "cards") {
           ? `<div class="fsb_empty_state">아직 간직한 순간이 없어요 💌<br/>채팅방에서 마음에 드는 말풍선 옆 <b>💌 버튼</b>을 눌러 첫 스크랩을 남겨보세요!</div>`
           : `<div class="fsb_scrap_list">
               ${filtered
+                .slice(0, cardsVisibleLimit)
                 .map((sc) => {
                   const isExp = expandedCards.has(sc.id);
                   const primaryText = String(sc.translatedText || sc.originalText || "").trim();
@@ -3224,9 +3402,25 @@ async function openScrapbookModal(initialTab = "cards") {
                   </div>`;
                 })
                 .join("")}
-            </div>`
+            </div>
+            ${
+              filtered.length > cardsVisibleLimit
+                ? `<div style="display:flex;justify-content:center;margin-top:8px;">
+                    <button type="button" class="menu_button fsb_mini_btn" id="fsb_cards_more">📄 더 보기 (남은 ${filtered.length - cardsVisibleLimit}개)</button>
+                  </div>`
+                : ""
+            }`
       }
     `;
+
+    const moreBtn = body.querySelector("#fsb_cards_more");
+    if (moreBtn) {
+      moreBtn.onclick = () => {
+        playSfx("flip");
+        cardsVisibleLimit += 50;
+        renderModal();
+      };
+    }
 
     body.querySelectorAll("[data-filter-tag]").forEach((chip) => {
       chip.onclick = () => {
@@ -3476,7 +3670,7 @@ async function openScrapbookModal(initialTab = "cards") {
         e.stopPropagation();
         playSfx("blip");
         const pid = btn.getAttribute("data-del-pid");
-        await deleteGalleryPhoto(pid);
+        await deleteGalleryPhoto(pid, selectedKey);
         if (entry.selectedPhotoId === pid) selectPhoto("");
         else renderModal();
       };
@@ -3826,7 +4020,11 @@ function initSettingsPanel() {
         { okButton: "🗑️ 전체 초기화", cancelButton: "취소" }
       );
       if (!ok) return;
+      const s = getSettings();
+      s.charData = { chars: {} };
+      saveSettingsDebounced();
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(MIGRATED_FLAG_KEY);
       await clearAllGalleryPhotos().catch(() => {});
       activePhotoCache.clear();
       widgetHiddenSession = false;
@@ -3867,6 +4065,7 @@ jQuery(async () => {
 
   initSettingsPanel();
   refreshChatUI();
+  setTimeout(migrateLocalPhotosToServer, 1200);
 
   if (eventSource && event_types) {
     eventSource.on(event_types.CHAT_CHANGED, () => {
