@@ -2656,6 +2656,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   }
 
   const finalCreatedAt = fromDateInputValue(wrap.querySelector("#fsb_save_date")?.value, detectedMsgTs || Date.now());
+  const curChatFile = String(characters?.[this_chid]?.chat || "").replace(/\.jsonl$/i, "");
   const latestStore = loadStore();
   const latestEntry = getCharEntry(latestStore, charKey);
   latestEntry.scraps.unshift({
@@ -2666,6 +2667,8 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     translatedText: finalTrans,
     memo: wrap.querySelector("#fsb_save_memo").value.trim(),
     tags: Array.from(selectedTags),
+    chatFile: curChatFile,
+    mesid: Number.isFinite(Number(mesid)) ? Number(mesid) : null,
   });
   saveStore(latestStore);
 
@@ -2924,6 +2927,296 @@ async function openPhotoLightbox(charKey, hostEl = null) {
   const mountTarget = dialogHost || document.documentElement;
   mountTarget.appendChild(overlay);
   render();
+}
+
+/* ==================== 앞뒤 장면 소설 회상 뷰어 ==================== */
+
+function normalizeSearchPiece(text) {
+  return stripInfoBlocks(String(text || ""))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findIndexInMessages(msgs, sc) {
+  if (!Array.isArray(msgs) || msgs.length === 0) return -1;
+  const rawNeedle = normalizeSearchPiece(sc?.originalText || "");
+  const altNeedle = normalizeSearchPiece(sc?.translatedText || "");
+  const needle = (rawNeedle || altNeedle).slice(0, 48);
+  const shortNeedle = (rawNeedle || altNeedle).slice(0, 22);
+
+  const mid = Number(sc?.mesid);
+  if (Number.isInteger(mid) && mid >= 0 && mid < msgs.length) {
+    const body = normalizeSearchPiece(msgs[mid]?.mes || "");
+    if (!shortNeedle || body.includes(shortNeedle)) return mid;
+  }
+  if (!shortNeedle) return -1;
+
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const body = normalizeSearchPiece(msgs[i]?.mes || "");
+    if ((needle && body.includes(needle)) || body.includes(shortNeedle)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+async function fetchChatMessagesByFile(charKey, chName, fileName) {
+  const cleanFile = String(fileName || "").replace(/\.jsonl$/i, "");
+  if (!cleanFile) return null;
+  const res = await fetch("/api/chats/get", {
+    method: "POST",
+    headers: getRequestHeaders(),
+    body: JSON.stringify({
+      ch_name: chName || "",
+      file_name: cleanFile,
+      avatar_url: charKey,
+    }),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!Array.isArray(data)) return null;
+  return data.filter((m) => m && typeof m.mes === "string");
+}
+
+async function findScrapContextMessages(charKey, sc) {
+  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const chName = ch?.name || "";
+  const curKey = getCurrentCharKey();
+  const curChatFile = String(characters?.[this_chid]?.chat || "").replace(/\.jsonl$/i, "");
+
+  // 1순위: 현재 열린 채팅방
+  if (charKey === curKey && Array.isArray(chat) && chat.length) {
+    const idx = findIndexInMessages(chat, sc);
+    if (idx >= 0) return { msgs: chat, idx, chatFile: curChatFile, sourceLabel: "현재 채팅방" };
+  }
+
+  // 2순위: 스크랩에 기록된 채팅 파일 1개만 바로 열기
+  const savedFile = String(sc?.chatFile || "").replace(/\.jsonl$/i, "");
+  if (savedFile && savedFile !== curChatFile) {
+    try {
+      const msgs = await fetchChatMessagesByFile(charKey, chName, savedFile);
+      const idx = findIndexInMessages(msgs, sc);
+      if (idx >= 0) return { msgs, idx, chatFile: savedFile, sourceLabel: savedFile };
+    } catch {}
+  }
+
+  // 3순위: 해당 캐릭터의 다른 채팅방들 순서대로 검색 (찾는 즉시 중단)
+  try {
+    const listRes = await fetch("/api/characters/chats", {
+      method: "POST",
+      headers: getRequestHeaders(),
+      body: JSON.stringify({ avatar_url: charKey }),
+    });
+    if (listRes.ok) {
+      const files = await listRes.json();
+      if (Array.isArray(files)) {
+        for (const f of files) {
+          const fname = String(f?.file_name || f || "").replace(/\.jsonl$/i, "");
+          if (!fname || fname === curChatFile || fname === savedFile) continue;
+          const msgs = await fetchChatMessagesByFile(charKey, chName, fname);
+          const idx = findIndexInMessages(msgs, sc);
+          if (idx >= 0) {
+            return { msgs, idx, chatFile: fname, sourceLabel: fname };
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.warn("[정실노트] 과거 채팅방 검색 오류:", e);
+  }
+  return null;
+}
+
+async function openContextViewerPopup(charKey, sc, onUpdated) {
+  playSfx("open");
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const displayName = getDisplayName(entry);
+
+  const box = document.createElement("div");
+  box.className = "fsb_ctx_popup";
+  applyAccentVars(box, entry.accentColor);
+
+  const ranges = [
+    { key: "prev3", label: "직전 3턴", before: 3, after: 0 },
+    { key: "both2", label: "전후 2턴", before: 2, after: 2 },
+    { key: "both3", label: "전후 3턴", before: 3, after: 3 },
+    { key: "both5", label: "전후 5턴", before: 5, after: 5 },
+    { key: "next3", label: "직후 3턴", before: 0, after: 3 },
+  ];
+
+  let activeRange = sc.contextSnapshot?.rangeKey || "both3";
+  let foundCtx = null;
+  let currentItems = [];
+
+  const renderLoading = (msg) => {
+    box.innerHTML = `
+      <div class="fsb_ctx_head"><b>📖 ${escapeHtml(displayName)} — 그날의 장면 회상</b></div>
+      <div class="fsb_hint" style="padding:24px 8px;text-align:center;">${escapeHtml(msg)}</div>
+    `;
+  };
+
+  const buildItemsFromFound = (ctx, rangeObj) => {
+    const start = Math.max(0, ctx.idx - rangeObj.before * 2);
+    const end = Math.min(ctx.msgs.length - 1, ctx.idx + rangeObj.after * 2);
+    const items = [];
+    for (let i = start; i <= end; i++) {
+      const m = ctx.msgs[i];
+      const clean = stripInfoBlocks(m?.mes || "") || String(m?.mes || "").trim();
+      if (!clean) continue;
+      items.push({
+        isUser: Boolean(m?.is_user),
+        speaker: m?.is_user ? "나" : displayName,
+        text: clean,
+        isTarget: i === ctx.idx,
+      });
+    }
+    return items;
+  };
+
+  const renderViewer = (fromSnapshot = false) => {
+    const rObj = ranges.find((r) => r.key === activeRange) || ranges[2];
+    if (!fromSnapshot && foundCtx) {
+      currentItems = buildItemsFromFound(foundCtx, rObj);
+    }
+    const isSaved = Boolean(sc.contextSnapshot?.items?.length);
+    const sourceBadge = fromSnapshot
+      ? "📌 노트에 소장된 장면"
+      : foundCtx?.sourceLabel
+        ? `📂 ${foundCtx.sourceLabel}`
+        : "";
+
+    box.innerHTML = `
+      <div class="fsb_ctx_head">
+        <b>📖 ${escapeHtml(displayName)} — 그날의 장면 회상</b>
+        <span class="fsb_hint">${escapeHtml(sourceBadge)}</span>
+      </div>
+      ${
+        fromSnapshot
+          ? ""
+          : `<div class="fsb_ctx_range_row">
+              ${ranges
+                .map(
+                  (r) =>
+                    `<button type="button" class="fsb_chip ${r.key === activeRange ? "active" : ""}" data-rkey="${r.key}">${r.label}</button>`,
+                )
+                .join("")}
+            </div>`
+      }
+      <div class="fsb_ctx_list" id="fsb_ctx_list">
+        ${
+          currentItems.length === 0
+            ? `<div class="fsb_hint" style="padding:18px 8px;text-align:center;">원본 채팅방에서 해당 장면을 찾지 못했어요. (채팅방이 삭제되었거나 내용이 수정되었을 수 있어요.)</div>`
+            : currentItems
+                .map(
+                  (it) => `
+                  <div class="fsb_ctx_turn ${it.isUser ? "is-user" : ""} ${it.isTarget ? "is-target" : ""}">
+                    <div class="fsb_ctx_speaker">
+                      <span>${escapeHtml(it.speaker)}</span>
+                      ${it.isTarget ? `<span class="fsb_ctx_target_badge">📌 스크랩한 장면</span>` : ""}
+                    </div>
+                    <div>${escapeHtml(it.text)}</div>
+                    ${it.isTarget && sc.translatedText ? `<div class="fsb_ctx_trans">🇰🇷 ${escapeHtml(sc.translatedText)}</div>` : ""}
+                  </div>`,
+                )
+                .join("")
+        }
+      </div>
+      <div class="fsb_ctx_foot">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${
+            currentItems.length > 0 && !fromSnapshot
+              ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_save_snap">💾 이 앞뒤 장면 노트에 소장</button>`
+              : ""
+          }
+          ${
+            fromSnapshot
+              ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_reload_orig">🔄 원본 채팅에서 다시 찾기</button>
+                 <button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_del_snap">🗑️ 소장 해제</button>`
+              : ""
+          }
+        </div>
+        ${isSaved && !fromSnapshot ? `<span class="fsb_hint">이미 소장된 장면이 있어요</span>` : ""}
+      </div>
+    `;
+
+    box.querySelectorAll("[data-rkey]").forEach((btn) => {
+      btn.onclick = () => {
+        playSfx("blip");
+        activeRange = btn.getAttribute("data-rkey") || "both3";
+        renderViewer(false);
+      };
+    });
+
+    const saveSnapBtn = box.querySelector("#fsb_ctx_save_snap");
+    if (saveSnapBtn) {
+      saveSnapBtn.onclick = () => {
+        const st = loadStore();
+        const en = getCharEntry(st, charKey);
+        const target = en.scraps.find((x) => x.id === sc.id);
+        if (target) {
+          target.contextSnapshot = { rangeKey: activeRange, items: currentItems, savedAt: Date.now() };
+          if (foundCtx?.chatFile && !target.chatFile) target.chatFile = foundCtx.chatFile;
+          saveStore(st);
+          sc.contextSnapshot = target.contextSnapshot;
+          playSfx("save");
+          toastr?.success?.("이 앞뒤 장면을 노트에 소장했어요! (채팅방을 지워도 남아있어요)");
+          onUpdated?.();
+          renderViewer(true);
+        }
+      };
+    }
+
+    const reloadBtn = box.querySelector("#fsb_ctx_reload_orig");
+    if (reloadBtn) {
+      reloadBtn.onclick = async () => {
+        playSfx("blip");
+        renderLoading("🔍 채팅방에서 원본 장면을 찾는 중...");
+        foundCtx = await findScrapContextMessages(charKey, sc);
+        renderViewer(false);
+      };
+    }
+
+    const delSnapBtn = box.querySelector("#fsb_ctx_del_snap");
+    if (delSnapBtn) {
+      delSnapBtn.onclick = () => {
+        const st = loadStore();
+        const en = getCharEntry(st, charKey);
+        const target = en.scraps.find((x) => x.id === sc.id);
+        if (target) {
+          delete target.contextSnapshot;
+          saveStore(st);
+          delete sc.contextSnapshot;
+          playSfx("blip");
+          toastr?.info?.("소장된 앞뒤 장면을 비웠어요.");
+          onUpdated?.();
+          renderViewer(false);
+        }
+      };
+    }
+
+    setTimeout(() => {
+      const targetEl = box.querySelector(".fsb_ctx_turn.is-target");
+      targetEl?.scrollIntoView({ block: "center", behavior: "auto" });
+    }, 30);
+  };
+
+  if (sc.contextSnapshot?.items?.length) {
+    currentItems = sc.contextSnapshot.items;
+    renderViewer(true);
+  } else {
+    renderLoading("🔍 그날의 대화 장면을 찾는 중...");
+    setTimeout(async () => {
+      foundCtx = await findScrapContextMessages(charKey, sc);
+      renderViewer(false);
+    }, 20);
+  }
+
+  await callGenericPopup(box, POPUP_TYPE.TEXT, "", {
+    okButton: "닫기",
+    wide: true,
+    allowOutsideClick: true,
+  });
 }
 
 /* ==================== 메인 모달 (스크랩북 + 일기·독백 + 프사·갤러리) ==================== */
@@ -3618,7 +3911,8 @@ async function openScrapbookModal(initialTab = "cards") {
                       </div>
                       <div class="fsb_scrap_row_btns">
                         ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_act_expand">${isExp ? "▲" : "▼"}</button>` : ""}
-                        <button type="button" class="menu_button fsb_mini_btn fsb_act_edit" title="태그·메모 수정">✏️</button>
+                        <button type="button" class="menu_button fsb_mini_btn fsb_act_ctx" title="앞뒤 장면 소설처럼 회상하기">${sc.contextSnapshot?.items?.length ? "📖📌" : "📖"}</button>
+                        <button type="button" class="menu_button fsb_mini_btn fsb_act_edit" title="태그·메모·날짜 수정">✏️</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_copy" title="복사">📋</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_del" title="삭제">🗑️</button>
                       </div>
@@ -3687,6 +3981,17 @@ async function openScrapbookModal(initialTab = "cards") {
         bodyEl.onclick = toggleExpand;
       }
 
+      const ctxBtn = cardEl.querySelector(".fsb_act_ctx");
+      if (ctxBtn) {
+        ctxBtn.onclick = () => {
+          const st = loadStore();
+          const en = getCharEntry(st, selectedKey);
+          const targetSc = en.scraps.find((x) => x.id === scId);
+          if (targetSc) {
+            openContextViewerPopup(selectedKey, targetSc, () => renderModal());
+          }
+        };
+      }
       cardEl.querySelector(".fsb_act_edit").onclick = async () => {
         playSfx("blip");
         const curTags = new Set((sc.tags || []).filter((t) => PRESET_TAGS.includes(t)));
