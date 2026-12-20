@@ -1419,8 +1419,16 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   }
   .fsb_header_right {
     width: 100%;
-    justify-content: flex-start;
-    gap: 5px;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .fsb_header_right .fsb_mini_btn {
+    flex: 1 1 0 !important;
+    justify-content: center !important;
+    padding: 5px 4px !important;
+    font-size: 0.72em !important;
+    min-width: 0 !important;
   }
   .fsb_whisper_bubble {
     font-size: 0.83em;
@@ -1436,16 +1444,18 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
     min-width: 0;
     font-size: 0.86em;
   }
-  .fsb_tabs {
+  .fsb_tabs,
+  .fsb_subtabs {
     display: flex;
     flex-wrap: nowrap;
     gap: 4px;
   }
-  .fsb_tab_btn {
+  .fsb_tab_btn,
+  .fsb_subtabs .fsb_mini_btn {
     flex: 1 1 0 !important;
     justify-content: center !important;
     padding: 6px 4px !important;
-    font-size: 0.78em !important;
+    font-size: 0.76em !important;
     min-width: 0 !important;
   }
   .fsb_scrap_row_head {
