@@ -2964,6 +2964,11 @@ function buildSearchNeedles(sc) {
         .slice(0, 2)
         .forEach((l) => push(normalizeSearchPiece(l).slice(0, 28)));
     }
+    // 괄호 안의 영어/원문 조각도 추출 (예: "말도 안 돼. (Unbelievable.)")
+    const engMatches = raw.match(/\(([A-Za-z][^)]{5,60})\)/g) || [];
+    for (const em of engMatches) {
+      push(em.slice(1, -1));
+    }
   }
   return out;
 }
@@ -2972,13 +2977,18 @@ function findIndexInMessages(msgs, sc, checkDom = false) {
   if (!Array.isArray(msgs) || msgs.length === 0) return -1;
   const needles = buildSearchNeedles(sc);
 
-  const matchBody = (idx, bodyText) => {
+  const matchBody = (_idx, bodyText) => {
     if (!bodyText) return false;
     return needles.some((n) => bodyText.includes(n));
   };
 
   const getMsgTexts = (idx) => {
-    const list = [normalizeSearchPiece(msgs[idx]?.mes || "")];
+    const m = msgs[idx];
+    const list = [
+      normalizeSearchPiece(m?.mes || ""),
+      normalizeSearchPiece(m?.extra?.glm_translation || ""),
+      normalizeSearchPiece(m?.extra?.display_text || ""),
+    ];
     if (checkDom) {
       const domEl = document.querySelector(`#chat .mes[mesid="${idx}"] .mes_text`);
       if (domEl) list.push(normalizeSearchPiece(domEl.innerText || ""));
@@ -3111,8 +3121,8 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
       const m = ctx.msgs[i];
       const clean = stripInfoBlocks(m?.mes || "") || String(m?.mes || "").trim();
       if (!clean) continue;
-      let transText = "";
-      if (isCurChat) {
+      let transText = stripInfoBlocks(m?.extra?.glm_translation || m?.extra?.display_text || "") || "";
+      if (!transText && isCurChat) {
         const domClone = document.querySelector(`#chat .mes[mesid="${i}"] .mes_text`)?.cloneNode(true);
         if (domClone) {
           domClone.querySelectorAll('style, script, details, .glm_info_block, pre, .status, [class*="info" i], [class*="status" i], [class*="inner" i], [class*="scene" i], [class*="hud" i]').forEach((el) => el.remove());
