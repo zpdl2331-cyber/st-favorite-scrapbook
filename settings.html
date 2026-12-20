@@ -5,89 +5,92 @@
       <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
     </div>
     <div class="inline-drawer-content">
-      <div class="fsb-setting-row">
-        <label class="checkbox_label" for="fsb_show_wand">
-          <input id="fsb_show_wand" type="checkbox" />
-          <span>요술봉 메뉴에 [💌 정실노트] 표시</span>
-        </label>
-      </div>
-      <div class="fsb-setting-row">
-        <label class="checkbox_label" for="fsb_show_mes_btn">
-          <input id="fsb_show_mes_btn" type="checkbox" />
-          <span>말풍선에 [💌] 순간 저장 · [🪞] 내면 독백 버튼 표시</span>
-        </label>
-      </div>
-      <div class="fsb-setting-row">
-        <label class="checkbox_label" for="fsb_show_float_btn">
-          <input id="fsb_show_float_btn" type="checkbox" />
-          <span>글씨 드래그 시 [💌 이 문장 저장] 플로팅 버튼 표시</span>
-        </label>
-      </div>
-      <div class="fsb-setting-row">
-        <label class="checkbox_label" for="fsb_show_widget">
-          <input id="fsb_show_widget" type="checkbox" />
-          <span>채팅창 상단 정실노트 바 표시</span>
-        </label>
-      </div>
-      <div class="fsb-setting-row">
-        <label class="checkbox_label" for="fsb_sfx_enabled">
-          <input id="fsb_sfx_enabled" type="checkbox" />
-          <span>ASMR 종이·만년필 효과음 (🔊) 켜기</span>
-        </label>
-      </div>
-      <div class="fsb-setting-row">
-        <label class="checkbox_label" for="fsb_auto_diary_date">
-          <input id="fsb_auto_diary_date" type="checkbox" />
-          <span>📅 RP 날짜가 바뀔 때마다 자동 비밀 일기 남기기 (인포블럭 기준)</span>
-        </label>
-      </div>
-      <div class="fsb-setting-row">
-        <label class="checkbox_label" for="fsb_auto_random_letter">
-          <input id="fsb_auto_random_letter" type="checkbox" />
-          <span>💌 가끔 캐릭터가 먼저 깜짝 편지 보내기</span>
-        </label>
-      </div>
-      <div class="fsb-setting-row">
-        <label for="fsb_typing_sfx_mode">⌨️ ASMR 키보드 타자 소리</label>
-        <select id="fsb_typing_sfx_mode" class="text_pole">
-          <option value="note">정실노트 입력창에서만</option>
-          <option value="all">정실노트 + 메인 채팅 입력창 모두</option>
-          <option value="off">끄기</option>
-        </select>
-      </div>
-      <div class="fsb-setting-row" style="margin-top: 8px;">
-        <label for="fsb_profile_select">⚡ 미니토크·번역용 연결 프로필 (가벼운 모델 추천)</label>
-        <select id="fsb_profile_select" class="text_pole"></select>
-      </div>
-      <div class="fsb-setting-row">
-        <label for="fsb_pov_profile_select">🪞 내면 독백용 프로필 (메인 모델 추천)</label>
-        <select id="fsb_pov_profile_select" class="text_pole"></select>
-      </div>
-
-      <div class="fsb-setting-actions">
-        <button id="fsb_open_main_btn" class="menu_button" type="button">
-          💌 정실노트 열기
-        </button>
-        <button id="fsb_update_btn" class="menu_button" type="button">
-          🔄 확장 업데이트
-        </button>
-        <button id="fsb_export_btn" class="menu_button" type="button">
-          📤 백업
-        </button>
-        <button id="fsb_import_btn" class="menu_button" type="button">
-          📥 복원
-        </button>
-        <button id="fsb_reset_all_btn" class="menu_button" type="button">
-          🗑️ 전체 데이터 초기화
-        </button>
+      <div class="fsb-setting-actions" style="margin-top:0;">
+        <button id="fsb_open_main_btn" class="menu_button" type="button">💌 정실노트 열기</button>
+        <button id="fsb_update_btn" class="menu_button" type="button">🔄 확장 업데이트</button>
       </div>
       <div id="fsb_update_status" class="fsb-status-text"></div>
+
+      <div class="fsb-setting-group">
+        <div class="fsb-group-title">📌 화면 표시 &amp; 자동 기능</div>
+        <div class="fsb-setting-row">
+          <label class="checkbox_label" for="fsb_show_wand">
+            <input id="fsb_show_wand" type="checkbox" />
+            <span>요술봉 메뉴에 표시</span>
+          </label>
+        </div>
+        <div class="fsb-setting-row">
+          <label class="checkbox_label" for="fsb_show_mes_btn">
+            <input id="fsb_show_mes_btn" type="checkbox" />
+            <span>말풍선 저장(💌) · 내면 독백(🪞) 버튼</span>
+          </label>
+        </div>
+        <div class="fsb-setting-row">
+          <label class="checkbox_label" for="fsb_show_float_btn">
+            <input id="fsb_show_float_btn" type="checkbox" />
+            <span>글씨 드래그 시 저장(💌) 버튼</span>
+          </label>
+        </div>
+        <div class="fsb-setting-row">
+          <label class="checkbox_label" for="fsb_show_widget">
+            <input id="fsb_show_widget" type="checkbox" />
+            <span>왼쪽 사이드 책갈피 바</span>
+          </label>
+        </div>
+        <div class="fsb-setting-row">
+          <label class="checkbox_label" for="fsb_auto_diary_date">
+            <input id="fsb_auto_diary_date" type="checkbox" />
+            <span>RP 날짜 바뀔 때마다 자동 비밀 일기</span>
+          </label>
+        </div>
+        <div class="fsb-setting-row" style="margin-bottom:0;">
+          <label class="checkbox_label" for="fsb_auto_random_letter">
+            <input id="fsb_auto_random_letter" type="checkbox" />
+            <span>가끔 캐릭터가 먼저 깜짝 편지 보내기</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="fsb-setting-group">
+        <div class="fsb-group-title">🔊 ASMR 효과음 &amp; AI 연결</div>
+        <div class="fsb-setting-row">
+          <label class="checkbox_label" for="fsb_sfx_enabled">
+            <input id="fsb_sfx_enabled" type="checkbox" />
+            <span>종이·만년필 효과음 켜기</span>
+          </label>
+        </div>
+        <div class="fsb-setting-row">
+          <label for="fsb_typing_sfx_mode">⌨️ 키보드 타자 소리</label>
+          <select id="fsb_typing_sfx_mode" class="text_pole">
+            <option value="note">정실노트 입력창에서만</option>
+            <option value="all">정실노트 + 메인 채팅 입력창 모두</option>
+            <option value="off">끄기</option>
+          </select>
+        </div>
+        <div class="fsb-setting-row">
+          <label for="fsb_profile_select">⚡ 미니토크·번역용 프로필 (가벼운 모델 추천)</label>
+          <select id="fsb_profile_select" class="text_pole"></select>
+        </div>
+        <div class="fsb-setting-row" style="margin-bottom:0;">
+          <label for="fsb_pov_profile_select">🪞 내면 독백용 프로필 (메인 모델 추천)</label>
+          <select id="fsb_pov_profile_select" class="text_pole"></select>
+        </div>
+      </div>
+
+      <div class="fsb-setting-group">
+        <div class="fsb-group-title">💾 데이터 백업 및 관리</div>
+        <div class="fsb-setting-actions" style="margin-top:0;">
+          <button id="fsb_export_btn" class="menu_button" type="button">📤 백업</button>
+          <button id="fsb_import_btn" class="menu_button" type="button">📥 복원</button>
+          <button id="fsb_reset_all_btn" class="menu_button" type="button">🗑️ 초기화</button>
+        </div>
+      </div>
 
       <div class="fsb-guide-box">
         <div><b>📖 사용 방법</b></div>
         <div>1. 캐릭터 방에 들어가면 화면 <b>왼쪽 가장자리에 감정 색깔 책갈피</b>가 떠요! 오른쪽으로 당기거나 누르면 펼쳐집니다.</div>
         <div>2. 말풍선 옆 <b>💌 버튼</b>(또는 텍스트 드래그 후 💌)으로 명대사를 실제 대화 날짜와 함께 담고, <b>🪞 버튼</b>으로 1인칭 내면 독백을 소장할 수 있어요.</div>
-        <div>3. 스크랩북·연대기의 <b>📖 버튼</b>으로 그날의 앞뒤 장면을 소설처럼 펼쳐볼 수 있고, <b>프사·꾸미기</b>에서 캐릭터별 수첩 컬러·프사·입력창 문구도 꾸밀 수 있습니다.</div>
+        <div>3. 스크랩북·연대기의 <b>📖 버튼</b>으로 그날의 앞뒤 장면을 소설처럼 펼쳐볼 수 있고, <b>꾸미기</b> 탭에서 캐릭터별 수첩 컬러·프사 크롭·입력창 문구도 꾸밀 수 있습니다.</div>
       </div>
     </div>
   </div>
