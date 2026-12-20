@@ -3904,30 +3904,51 @@ async function openScrapbookModal(initialTab = "cards") {
         ${
           books.length === 0
             ? `<div class="fsb_empty_state">아직 서사책장에 꽂힌 장면이 없어요 📚<br/><b>💌 스크랩</b> 카드에서 <b>📖 버튼</b>을 눌러 앞뒤 장면을 펼쳐본 뒤 <b>📚 서사책장에 꽂기</b>를 눌러보세요!</div>`
-            : `<div class="fsb_bookshelf_grid">
-                ${books
-                  .map((sc) => {
-                    const snap = sc.contextSnapshot;
-                    const items = snap.items || [];
-                    const headline = String(sc.translatedText || sc.originalText || "").replace(/\s+/g, " ").trim();
-                    return `
-                      <div class="fsb_book_card" data-book-scid="${escapeHtml(sc.id)}" title="눌러서 소설처럼 읽기">
-                        <div class="fsb_book_head">
-                          <span class="fsb_book_date">${formatDateKo(sc.createdAt)}</span>
-                          <div class="fsb_book_tools">
-                            <button type="button" class="menu_button fsb_mini_btn fsb_book_jump" title="스크랩 카드로 이동">↗️</button>
-                            <button type="button" class="menu_button fsb_mini_btn fsb_book_del" title="책장에서 빼기">🗑️</button>
-                          </div>
-                        </div>
-                        <div class="fsb_book_title">“${escapeHtml(headline.length > 68 ? headline.slice(0, 68) + "…" : headline)}”</div>
-                        <div class="fsb_book_obi">
-                          <span>📖 ${items.length}장면</span>
-                          <span>펼쳐 읽기 ›</span>
-                        </div>
-                      </div>`;
-                  })
-                  .join("")}
-              </div>`
+            : (() => {
+                const perShelf = window.innerWidth <= 600 ? 2 : 3;
+                const rows = [];
+                for (let i = 0; i < books.length; i += perShelf) {
+                  rows.push(books.slice(i, i + perShelf));
+                }
+                return `<div class="fsb_bookshelf_rows">
+                  ${rows
+                    .map(
+                      (rowBooks) => `
+                        <div class="fsb_shelf_row">
+                          ${rowBooks
+                            .map((sc) => {
+                              const snap = sc.contextSnapshot;
+                              const items = snap.items || [];
+                              const rawHead = String(sc.translatedText || sc.originalText || "")
+                                .replace(/\s+/g, " ")
+                                .trim()
+                                .replace(/^["'“”‘’「]+|["'“”‘’」]+$/g, "")
+                                .trim();
+                              return `
+                                <div class="fsb_book_card" data-book-scid="${escapeHtml(sc.id)}" title="눌러서 소설처럼 읽기">
+                                  <div class="fsb_book_head">
+                                    <span class="fsb_book_date">${formatDateKo(sc.createdAt)}</span>
+                                    <div class="fsb_book_tools">
+                                      <button type="button" class="menu_button fsb_mini_btn fsb_book_jump" title="스크랩 카드로 이동">↗️</button>
+                                      <button type="button" class="menu_button fsb_mini_btn fsb_book_del" title="책장에서 빼기">🗑️</button>
+                                    </div>
+                                  </div>
+                                  <div class="fsb_book_frame">
+                                    <div class="fsb_book_ornament">✦</div>
+                                    <div class="fsb_book_title">${escapeHtml(rawHead.length > 62 ? rawHead.slice(0, 62) + "…" : rawHead)}</div>
+                                  </div>
+                                  <div class="fsb_book_obi">
+                                    <span>📖 ${items.length}장면</span>
+                                    <span>읽기 ›</span>
+                                  </div>
+                                </div>`;
+                            })
+                            .join("")}
+                        </div>`,
+                    )
+                    .join("")}
+                </div>`;
+              })()
         }
       </div>
     `;

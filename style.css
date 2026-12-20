@@ -566,96 +566,144 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
 }
 
 /* 서사책장 카드 */
-/* 서사책장 (책 표지 + 선반) */
-.fsb_bookshelf_grid {
+/* 서사책장 (양장본 북커버 + 선반) */
+.fsb_bookshelf_rows {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 2px 10px 2px;
+}
+.fsb_shelf_row {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px 14px;
-  padding: 6px 4px 12px 4px;
+  gap: 14px;
+  padding: 0 8px 14px 8px;
+}
+.fsb_shelf_row::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(165, 140, 118, 0.36) 0%, rgba(110, 90, 74, 0.24) 60%, rgba(60, 48, 38, 0.28) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
 }
 .fsb_book_card {
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 176px;
-  padding: 12px 11px 11px 14px;
-  border-radius: 4px 10px 10px 4px;
-  background: linear-gradient(155deg, var(--fsb-accent-soft, rgba(255, 140, 185, 0.16)), rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.24));
-  border-left: 6px solid var(--fsb-accent, #ff7fb2);
-  box-shadow: inset 10px 0 14px -10px rgba(0, 0, 0, 0.35), 2px 5px 12px rgba(0, 0, 0, 0.18);
+  gap: 6px;
+  min-height: 186px;
+  padding: 11px 10px 0 13px;
+  border-radius: 3px 10px 10px 3px;
+  background: linear-gradient(155deg, var(--fsb-accent-soft, rgba(255, 140, 185, 0.22)), rgba(255, 255, 255, 0.06) 65%, rgba(0, 0, 0, 0.06));
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.28));
+  border-left: 7px solid var(--fsb-accent, #ff7fb2);
+  box-shadow: inset 9px 0 12px -9px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 2px 5px 12px rgba(0, 0, 0, 0.2);
   cursor: pointer;
+  overflow: hidden;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
-.fsb_book_card::after {
+.fsb_book_card::before {
   content: "";
   position: absolute;
-  left: -8px;
-  right: -8px;
-  bottom: -11px;
-  height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, rgba(145, 125, 110, 0.28), rgba(90, 75, 65, 0.12));
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+  top: 0;
+  right: 12px;
+  width: 11px;
+  height: 16px;
+  background: var(--fsb-accent, #ff7fb2);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+  opacity: 0.88;
   pointer-events: none;
 }
 .fsb_book_card:hover {
-  transform: translateY(-3px);
-  box-shadow: inset 10px 0 14px -10px rgba(0, 0, 0, 0.35), 4px 8px 16px rgba(0, 0, 0, 0.26);
+  transform: translateY(-4px);
+  box-shadow: inset 9px 0 12px -9px rgba(0, 0, 0, 0.4), 4px 10px 18px rgba(0, 0, 0, 0.28);
 }
 .fsb_book_head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  padding-right: 16px;
 }
 .fsb_book_date {
-  font-size: 0.72em;
-  opacity: 0.75;
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.76;
   white-space: nowrap;
 }
 .fsb_book_tools {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
 .fsb_book_tools .fsb_mini_btn {
-  padding: 2px 5px !important;
-  font-size: 0.74em !important;
+  padding: 2px 4px !important;
+  font-size: 0.7em !important;
+}
+.fsb_book_frame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 8px 6px;
+  margin: 2px 0;
+  border-top: 1px solid rgba(128, 128, 128, 0.2);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+}
+.fsb_book_ornament {
+  font-size: 0.68em;
+  opacity: 0.5;
+  letter-spacing: 0.14em;
+  margin-bottom: 4px;
 }
 .fsb_book_title {
   font-family: "Noto Serif KR", "Batang", Georgia, serif;
   font-weight: 700;
-  font-size: 0.9em;
-  line-height: 1.48;
+  font-size: 0.84em;
+  line-height: 1.5;
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: keep-all;
   overflow-wrap: break-word;
-  margin: auto 0;
 }
 .fsb_book_obi {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed rgba(128, 128, 128, 0.26);
-  font-size: 0.74em;
-  opacity: 0.85;
+  gap: 4px;
+  margin: 0 -10px 0 -13px;
+  padding: 6px 10px 6px 13px;
+  background: rgba(255, 255, 255, 0.32);
+  border-top: 1px solid rgba(128, 128, 128, 0.2);
+  font-size: 0.72em;
+  font-weight: 600;
 }
 @media (max-width: 600px) {
-  .fsb_bookshelf_grid {
+  .fsb_shelf_row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px 10px;
+    gap: 10px;
+    padding: 0 5px 13px 5px;
   }
   .fsb_book_card {
-    min-height: 162px;
-    padding: 10px 9px 9px 12px;
+    min-height: 170px;
+    padding: 10px 8px 0 11px;
+  }
+  .fsb_book_obi {
+    margin: 0 -8px 0 -11px;
+    padding: 5px 8px 5px 11px;
   }
 }
 
