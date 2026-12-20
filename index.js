@@ -3549,6 +3549,7 @@ async function openScrapbookModal(initialTab = "cards") {
   const expandedCards = new Set();
   let activeTag = "전체";
   let searchQuery = "";
+  let bookshelfQuery = "";
   let isFullscreen = false;
   let modalTalkOpen = false;
   let cardsVisibleLimit = 50;
@@ -3890,70 +3891,82 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   function renderBookshelfTab(body, entry, displayName, scraps) {
-    const books = (scraps || [])
+    const allBooks = (scraps || [])
       .filter((sc) => sc.contextSnapshot?.items?.length)
       .slice()
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const bq = bookshelfQuery.trim().toLowerCase();
+    const books = bq
+      ? allBooks.filter((sc) => {
+          const t = `${sc.contextSnapshot?.title || ""} ${sc.translatedText || ""} ${sc.originalText || ""} ${sc.memo || ""}`.toLowerCase();
+          return t.includes(bq);
+        })
+      : allBooks;
 
     body.innerHTML = `
       <div class="fsb_section_box">
-        <div>
-          <b>📚 ${escapeHtml(displayName)}의 서사책장 (${books.length})</b>
-          <div class="fsb_hint" style="margin-top:2px;">소설처럼 다시 읽고 싶어 꽂아둔 앞뒤 장면 모음입니다.</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div>
+            <b>📚 ${escapeHtml(displayName)}의 서사책장 (${allBooks.length})</b>
+            <div class="fsb_hint" style="margin-top:2px;">책을 누르면 바로 펼쳐지고, ✏️ 버튼으로 나만의 에피소드 제목을 붙일 수 있어요.</div>
+          </div>
+          ${
+            allBooks.length > 0
+              ? `<input id="fsb_book_search" class="text_pole fsb_search_input" type="search" placeholder="제목·내용 검색" value="${escapeHtml(bookshelfQuery)}" />`
+              : ""
+          }
         </div>
         ${
-          books.length === 0
+          allBooks.length === 0
             ? `<div class="fsb_empty_state">아직 서사책장에 꽂힌 장면이 없어요 📚<br/><b>💌 스크랩</b> 카드에서 <b>📖 버튼</b>을 눌러 앞뒤 장면을 펼쳐본 뒤 <b>📚 서사책장에 꽂기</b>를 눌러보세요!</div>`
-            : (() => {
-                const perShelf = window.innerWidth <= 600 ? 2 : 3;
-                const rows = [];
-                for (let i = 0; i < books.length; i += perShelf) {
-                  rows.push(books.slice(i, i + perShelf));
-                }
-                return `<div class="fsb_bookshelf_rows">
-                  ${rows
-                    .map(
-                      (rowBooks) => `
-                        <div class="fsb_shelf_row">
-                          ${rowBooks
-                            .map((sc) => {
-                              const snap = sc.contextSnapshot;
-                              const items = snap.items || [];
-                              const rawHead = String(sc.translatedText || sc.originalText || "")
-                                .replace(/\s+/g, " ")
-                                .trim()
-                                .replace(/^["'“”‘’「]+|["'“”‘’」]+$/g, "")
-                                .trim();
-                              return `
-                                <div class="fsb_book_card" data-book-scid="${escapeHtml(sc.id)}" title="눌러서 소설처럼 읽기">
-                                  <div class="fsb_book_head">
-                                    <span class="fsb_book_date">${formatDateKo(sc.createdAt)}</span>
-                                    <div class="fsb_book_tools">
-                                      <button type="button" class="menu_button fsb_mini_btn fsb_book_jump" title="스크랩 카드로 이동">↗️</button>
-                                      <button type="button" class="menu_button fsb_mini_btn fsb_book_del" title="책장에서 빼기">🗑️</button>
-                                    </div>
-                                  </div>
-                                  <div class="fsb_book_frame">
-                                    <div class="fsb_book_ornament">✦</div>
-                                    <div class="fsb_book_title">${escapeHtml(rawHead.length > 62 ? rawHead.slice(0, 62) + "…" : rawHead)}</div>
-                                  </div>
-                                  <div class="fsb_book_obi">
-                                    <span>📖 ${items.length}장면</span>
-                                    <span>읽기 ›</span>
-                                  </div>
-                                </div>`;
-                            })
-                            .join("")}
-                        </div>`,
-                    )
+            : books.length === 0
+              ? `<div class="fsb_hint" style="padding:14px 4px;text-align:center;">검색 결과가 없어요.</div>`
+              : `<div class="fsb_bookstack">
+                  ${books
+                    .map((sc) => {
+                      const snap = sc.contextSnapshot;
+                      const items = snap.items || [];
+                      const customTitle = String(snap.title || "").trim();
+                      const fallbackHead = String(sc.translatedText || sc.originalText || "")
+                        .replace(/\s+/g, " ")
+                        .trim()
+                        .replace(/^["'“”‘’「]+|["'“”‘’」]+$/g, "")
+                        .trim();
+                      const shownTitle = customTitle || fallbackHead;
+                      return `
+                        <div class="fsb_stack_book" data-book-scid="${escapeHtml(sc.id)}" title="눌러서 소설처럼 읽기">
+                          <div class="fsb_stack_main">
+                            <div class="fsb_stack_title">${escapeHtml(shownTitle)}</div>
+                            <div class="fsb_stack_meta">${formatDateKo(sc.createdAt)} · 📖 ${items.length}장면</div>
+                          </div>
+                          <div class="fsb_stack_tools">
+                            <button type="button" class="menu_button fsb_mini_btn fsb_book_rename" title="회상 제목 수정">✏️</button>
+                            <button type="button" class="menu_button fsb_mini_btn fsb_book_jump" title="스크랩 카드로 이동">↗️</button>
+                            <button type="button" class="menu_button fsb_mini_btn fsb_book_del" title="책장에서 빼기">🗑️</button>
+                          </div>
+                        </div>`;
+                    })
                     .join("")}
-                </div>`;
-              })()
+                </div>`
         }
       </div>
     `;
 
-    body.querySelectorAll(".fsb_book_card").forEach((card) => {
+    const bSearch = body.querySelector("#fsb_book_search");
+    if (bSearch) {
+      bSearch.oninput = (e) => {
+        bookshelfQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        renderModal();
+        const nb = modal.querySelector("#fsb_book_search");
+        if (nb) {
+          nb.focus();
+          nb.setSelectionRange(pos, pos);
+        }
+      };
+    }
+
+    body.querySelectorAll(".fsb_stack_book").forEach((card) => {
       const scId = card.getAttribute("data-book-scid");
       card.onclick = () => {
         const st = loadStore();
@@ -3961,6 +3974,36 @@ async function openScrapbookModal(initialTab = "cards") {
         const targetSc = (en.scraps || []).find((x) => x.id === scId);
         if (targetSc) {
           openContextViewerPopup(selectedKey, targetSc, () => renderModal());
+        }
+      };
+      card.querySelector(".fsb_book_rename").onclick = async (e) => {
+        e.stopPropagation();
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        const targetSc = (en.scraps || []).find((x) => x.id === scId);
+        if (!targetSc?.contextSnapshot) return;
+        const curTitle = targetSc.contextSnapshot.title || "";
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "display:flex;flex-direction:column;gap:8px;text-align:left;";
+        wrap.innerHTML = `
+          <b>✏️ 에피소드 제목 짓기</b>
+          <input id="fsb_book_title_input" class="text_pole" type="text" value="${escapeHtml(curTitle)}" placeholder="예: 빗속 계단 씬, 첫 고백 (비워두면 명대사 표시)" />
+        `;
+        const ok = await callGenericPopup(wrap, POPUP_TYPE.CONFIRM, "", {
+          okButton: "💾 저장",
+          cancelButton: "취소",
+          allowOutsideClick: true,
+        });
+        if (!ok) return;
+        const st2 = loadStore();
+        const en2 = getCharEntry(st2, selectedKey);
+        const t2 = (en2.scraps || []).find((x) => x.id === scId);
+        if (t2?.contextSnapshot) {
+          t2.contextSnapshot.title = wrap.querySelector("#fsb_book_title_input").value.trim();
+          saveStore(st2);
+          playSfx("save");
+          renderModal();
         }
       };
       card.querySelector(".fsb_book_jump").onclick = (e) => {
