@@ -1514,21 +1514,20 @@ function renderMemoryWidget() {
 
   widget.title = "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접히고, 위아래 드래그로 이동)";
   widget.innerHTML = `
-    <div class="fsb-w-main">
-      <div class="fsb-w-top-row">
-        <div class="fsb-w-left">
-          ${leftBadgeHtml}
-          <div class="fsb-w-stats">${escapeHtml(displayName)} · ${entry.totalTurnsSeen}턴 · 💌 ${scraps.length}</div>
-        </div>
-        <div class="fsb-w-actions">
-          <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 대사·명서술 골라 담기">✨</button>
-          <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="바로 미니토크 펼치기">✍️</button>
-          <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
-        </div>
+    <div class="fsb-w-close-glow fsb-w-collapse" title="눌러서 왼쪽 책갈피로 접기"></div>
+    <div class="fsb-w-top-row">
+      <div class="fsb-w-left">
+        ${leftBadgeHtml}
+        <div class="fsb-w-stats">${escapeHtml(displayName)} · ${entry.totalTurnsSeen}턴 · 💌 ${scraps.length}</div>
       </div>
-      <div class="fsb-w-quote">${quoteHtml}</div>
+      <div class="fsb-w-actions">
+        <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 대사·명서술 골라 담기">✨</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="바로 미니토크 펼치기">✍️</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
+        <button type="button" class="fsb-w-icon-btn fsb-w-collapse" title="왼쪽 색깔 막대로 접기">◀</button>
+      </div>
     </div>
-    <button type="button" class="fsb-w-close-zone fsb-w-collapse" title="눌러서 왼쪽 책갈피로 접기">◀</button>
+    <div class="fsb-w-quote">${quoteHtml}</div>
   `;
 
   renderInlineTalkPanel(widget, charKey, displayName);
@@ -3528,8 +3527,8 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
-  let activeTab = initialTab === "diary" || initialTab === "custom" ? initialTab : "cards"; // cards | diary | custom
-  let diarySubTab = "diary"; // diary | pov | timeline
+  let activeTab = ["diary", "timeline", "custom"].includes(initialTab) ? initialTab : "cards"; // cards | diary | timeline | custom
+  let diarySubTab = "diary"; // diary | pov
   let timelineOnlySnap = false;
   let highlightScrapId = "";
   const expandedCards = new Set();
@@ -3644,9 +3643,10 @@ async function openScrapbookModal(initialTab = "cards") {
       </div>
 
       <div class="fsb_tabs">
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">📸 스크랩북 (${scraps.length})</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">📖 일기·독백 (${(entry.diaries || []).length})</button>
-        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">🖼️ 프사·꾸미기</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">💌 스크랩</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "diary" ? "active" : ""}" data-tab="diary">🪞 일기·독백</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "timeline" ? "active" : ""}" data-tab="timeline">🎬 연대기</button>
+        <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">🎨 꾸미기</button>
       </div>
 
       <div id="fsb_tab_body"></div>
@@ -3855,14 +3855,14 @@ async function openScrapbookModal(initialTab = "cards") {
 
     if (activeTab === "cards") {
       renderCardsTab(body, entry, displayName, visualUrl, scraps, allTags, filtered);
-    } else if (activeTab === "diary") {
-      renderDiaryTab(body, entry, displayName);
+    } else if (activeTab === "diary" || activeTab === "timeline") {
+      renderDiaryTab(body, entry, displayName, activeTab === "timeline");
     } else {
       renderCustomTab(body, entry);
     }
   }
 
-  function renderDiaryTab(body, entry, displayName) {
+  function renderDiaryTab(body, entry, displayName, isTimelineOnly = false) {
     const diaries = entry.diaries || [];
     const diaryOnly = diaries.filter((d) => d.kind !== "pov");
     const povOnly = diaries.filter((d) => d.kind === "pov");
@@ -3911,7 +3911,7 @@ async function openScrapbookModal(initialTab = "cards") {
     };
 
     let subBodyHtml = "";
-    if (diarySubTab === "diary") {
+    if (!isTimelineOnly && diarySubTab === "diary") {
       subBodyHtml = `
         <div class="fsb_section_box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -3931,7 +3931,7 @@ async function openScrapbookModal(initialTab = "cards") {
           }
         </div>
       `;
-    } else if (diarySubTab === "pov") {
+    } else if (!isTimelineOnly && diarySubTab === "pov") {
       subBodyHtml = `
         <div class="fsb_section_box">
           <div>
@@ -4056,11 +4056,12 @@ async function openScrapbookModal(initialTab = "cards") {
       `;
     }
 
-    body.innerHTML = `
+    body.innerHTML = isTimelineOnly
+      ? subBodyHtml
+      : `
       <div class="fsb_subtabs" style="margin-bottom:10px;">
         <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "diary" ? "active" : ""}" data-dsub="diary">📖 일기·편지 (${diaryOnly.length})</button>
         <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "pov" ? "active" : ""}" data-dsub="pov">🪞 내면 독백 (${povOnly.length})</button>
-        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "timeline" ? "active" : ""}" data-dsub="timeline">🎬 여정 연대기 (${timeline.length})</button>
       </div>
       ${subBodyHtml}
     `;
@@ -4245,7 +4246,10 @@ async function openScrapbookModal(initialTab = "cards") {
       <div class="fsb_filter_bar" style="margin-bottom:10px;">
         <div class="fsb_tag_chips">
           ${Array.from(allTags)
-            .map((t) => `<span class="fsb_chip ${t === activeTag ? "active" : ""}" data-filter-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`)
+            .map((t) => {
+              const label = t === "전체" ? `전체 (${scraps.length})` : t;
+              return `<span class="fsb_chip ${t === activeTag ? "active" : ""}" data-filter-tag="${escapeHtml(t)}">${escapeHtml(label)}</span>`;
+            })
             .join("")}
         </div>
         <div style="display:flex;gap:6px;align-items:center;">

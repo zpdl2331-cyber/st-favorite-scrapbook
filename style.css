@@ -91,11 +91,11 @@
   max-height: 76dvh;
 }
 #fsb_memory_widget {
+  position: relative;
   display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 0;
-  padding: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
   border-radius: 0 12px 12px 0;
   background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.95));
   border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
@@ -110,32 +110,24 @@
   transition: transform 0.12s ease, border-color 0.15s ease;
   overflow: hidden;
 }
-.fsb-w-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 5px 8px;
-}
-.fsb-w-close-zone {
-  width: 28px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(128, 128, 128, 0.14);
-  border-left: 1px solid rgba(128, 128, 128, 0.22);
-  color: inherit;
-  font-size: 0.82em;
-  opacity: 0.78;
+.fsb-w-close-glow {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 34px;
+  background: linear-gradient(90deg, transparent, var(--fsb-accent-soft, rgba(255, 140, 185, 0.16)));
+  pointer-events: auto;
   cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
+  z-index: 1;
 }
-.fsb-w-close-zone:hover,
-.fsb-w-close-zone:active {
-  background: rgba(128, 128, 128, 0.28);
-  opacity: 1;
+#fsb_memory_widget .fsb-w-top-row,
+#fsb_memory_widget .fsb-w-quote {
+  position: relative;
+  z-index: 2;
+}
+#fsb_memory_widget .fsb-w-quote {
+  padding-right: 26px;
 }
 #fsb_bookmark_dock.fsb-mood-blush #fsb_memory_widget {
   border-left-color: #ff7fb2;
@@ -1311,8 +1303,8 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   .fsb_subtabs .fsb_mini_btn {
     flex: 1 1 0 !important;
     justify-content: center !important;
-    padding: 6px 4px !important;
-    font-size: 0.76em !important;
+    padding: 6px 2px !important;
+    font-size: 0.74em !important;
     min-width: 0 !important;
   }
   .fsb_scrap_row_head {
