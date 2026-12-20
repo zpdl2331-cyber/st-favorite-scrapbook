@@ -2933,27 +2933,66 @@ async function openPhotoLightbox(charKey, hostEl = null) {
 
 function normalizeSearchPiece(text) {
   return stripInfoBlocks(String(text || ""))
+    .replace(/[*_`~“”"'‘’]/g, "")
+    .replace(/^\s*[.,!?·…]+\s*/, "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function findIndexInMessages(msgs, sc) {
+function buildSearchNeedles(sc) {
+  const out = [];
+  const push = (str) => {
+    const s = normalizeSearchPiece(str);
+    if (s.length >= 6 && !out.includes(s)) out.push(s);
+  };
+  for (const src of [sc?.originalText, sc?.translatedText]) {
+    if (!src) continue;
+    const raw = String(src);
+    // 병기된 괄호 한글/영문 제거 버전도 후보에 추가
+    const noParenKo = raw.replace(/\([^)]*[가-힣][^)]*\)/g, " ");
+    for (const variant of [raw, noParenKo]) {
+      const norm = normalizeSearchPiece(variant);
+      if (!norm) continue;
+      push(norm.slice(0, 44));
+      push(norm.slice(0, 20));
+      if (norm.length > 36) push(norm.slice(10, 34));
+      variant
+        .split(/\n+/)
+        .map((l) => l.trim())
+        .filter((l) => l.length >= 12)
+        .slice(0, 2)
+        .forEach((l) => push(normalizeSearchPiece(l).slice(0, 28)));
+    }
+  }
+  return out;
+}
+
+function findIndexInMessages(msgs, sc, checkDom = false) {
   if (!Array.isArray(msgs) || msgs.length === 0) return -1;
-  const rawNeedle = normalizeSearchPiece(sc?.originalText || "");
-  const altNeedle = normalizeSearchPiece(sc?.translatedText || "");
-  const needle = (rawNeedle || altNeedle).slice(0, 48);
-  const shortNeedle = (rawNeedle || altNeedle).slice(0, 22);
+  const needles = buildSearchNeedles(sc);
+
+  const matchBody = (idx, bodyText) => {
+    if (!bodyText) return false;
+    return needles.some((n) => bodyText.includes(n));
+  };
+
+  const getMsgTexts = (idx) => {
+    const list = [normalizeSearchPiece(msgs[idx]?.mes || "")];
+    if (checkDom) {
+      const domEl = document.querySelector(`#chat .mes[mesid="${idx}"] .mes_text`);
+      if (domEl) list.push(normalizeSearchPiece(domEl.innerText || ""));
+    }
+    return list.filter(Boolean);
+  };
 
   const mid = Number(sc?.mesid);
   if (Number.isInteger(mid) && mid >= 0 && mid < msgs.length) {
-    const body = normalizeSearchPiece(msgs[mid]?.mes || "");
-    if (!shortNeedle || body.includes(shortNeedle)) return mid;
+    if (needles.length === 0 || getMsgTexts(mid).some((b) => matchBody(mid, b))) return mid;
   }
-  if (!shortNeedle) return -1;
+  if (needles.length === 0) return -1;
 
   for (let i = msgs.length - 1; i >= 0; i--) {
-    const body = normalizeSearchPiece(msgs[i]?.mes || "");
-    if ((needle && body.includes(needle)) || body.includes(shortNeedle)) {
+    if (getMsgTexts(i).some((b) => matchBody(i, b))) {
       return i;
     }
   }
@@ -2984,9 +3023,9 @@ async function findScrapContextMessages(charKey, sc) {
   const curKey = getCurrentCharKey();
   const curChatFile = String(characters?.[this_chid]?.chat || "").replace(/\.jsonl$/i, "");
 
-  // 1순위: 현재 열린 채팅방
+  // 1순위: 현재 열린 채팅방 (DOM 번역문까지 포함해 매칭)
   if (charKey === curKey && Array.isArray(chat) && chat.length) {
-    const idx = findIndexInMessages(chat, sc);
+    const idx = findIndexInMessages(chat, sc, true);
     if (idx >= 0) return { msgs: chat, idx, chatFile: curChatFile, sourceLabel: "현재 채팅방" };
   }
 
@@ -2995,12 +3034,12 @@ async function findScrapContextMessages(charKey, sc) {
   if (savedFile && savedFile !== curChatFile) {
     try {
       const msgs = await fetchChatMessagesByFile(charKey, chName, savedFile);
-      const idx = findIndexInMessages(msgs, sc);
+      const idx = findIndexInMessages(msgs, sc, false);
       if (idx >= 0) return { msgs, idx, chatFile: savedFile, sourceLabel: savedFile };
     } catch {}
   }
 
-  // 3순위: 해당 캐릭터의 다른 채팅방들 순서대로 검색 (찾는 즉시 중단)
+  // 3순위: 해당 캐릭터의 다른 채팅방들 순서대로 검색 (배열/객체 응답 모두 지원, 찾는 즉시 중단)
   try {
     const listRes = await fetch("/api/characters/chats", {
       method: "POST",
@@ -3008,16 +3047,20 @@ async function findScrapContextMessages(charKey, sc) {
       body: JSON.stringify({ avatar_url: charKey }),
     });
     if (listRes.ok) {
-      const files = await listRes.json();
-      if (Array.isArray(files)) {
-        for (const f of files) {
-          const fname = String(f?.file_name || f || "").replace(/\.jsonl$/i, "");
-          if (!fname || fname === curChatFile || fname === savedFile) continue;
-          const msgs = await fetchChatMessagesByFile(charKey, chName, fname);
-          const idx = findIndexInMessages(msgs, sc);
-          if (idx >= 0) {
-            return { msgs, idx, chatFile: fname, sourceLabel: fname };
-          }
+      const rawFiles = await listRes.json();
+      const entries = Array.isArray(rawFiles)
+        ? rawFiles
+        : rawFiles && typeof rawFiles === "object"
+          ? Object.values(rawFiles)
+          : [];
+      entries.sort((a, b) => (Number(b?.last_activity) || 0) - (Number(a?.last_activity) || 0));
+      for (const f of entries) {
+        const fname = String(f?.file_name || f || "").replace(/\.jsonl$/i, "");
+        if (!fname || fname === curChatFile || fname === savedFile) continue;
+        const msgs = await fetchChatMessagesByFile(charKey, chName, fname);
+        const idx = findIndexInMessages(msgs, sc, false);
+        if (idx >= 0) {
+          return { msgs, idx, chatFile: fname, sourceLabel: fname };
         }
       }
     }
