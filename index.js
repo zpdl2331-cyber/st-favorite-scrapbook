@@ -1629,12 +1629,17 @@ function renderMemoryWidget() {
       if (!rxActive) return;
       e?.stopPropagation?.();
       rxActive = false;
+      justExpandedAt = Date.now();
       try {
         localStorage.setItem("fsb_dock_width_pc_v1", String(rxCurW));
       } catch {}
     };
     dockResizeX.onpointerup = endRx;
     dockResizeX.onpointercancel = endRx;
+    dockResizeX.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
   }
 
   renderInlineTalkPanel(widget, charKey, displayName);
@@ -1721,7 +1726,7 @@ function renderMemoryWidget() {
   };
 
   widget.onclick = async (e) => {
-    if (Date.now() - justExpandedAt < 300) {
+    if (Date.now() - justExpandedAt < 300 || e.target.closest(".fsb-dock-resize-x")) {
       e.stopPropagation();
       return;
     }
