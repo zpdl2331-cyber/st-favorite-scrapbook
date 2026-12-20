@@ -96,12 +96,15 @@
   #fsb_bookmark_dock.is-open {
     width: 370px;
   }
+  #fsb_bookmark_dock.is-open #fsb_memory_widget {
+    padding-right: 18px;
+  }
   #fsb_bookmark_dock.is-open.is-floating #fsb_memory_widget {
     border-radius: 12px;
   }
   #fsb_bookmark_dock.is-open .fsb-w-close-glow {
     right: 12px;
-    width: 38px;
+    width: 44px;
   }
   .fsb-dock-resize-x {
     position: absolute;
