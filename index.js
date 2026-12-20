@@ -2323,6 +2323,7 @@ function stripInfoBlocks(text) {
   out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
   out = out.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "");
   out = out.replace(/<([a-z0-9_-]*(?:info|status|stat|hud|thought|inner|scene|ooc|think)[a-z0-9_-]*)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  out = out.replace(/\[\[([a-z0-9_-]*(?:info|status|stat|hud|thought|inner|scene|ooc|think|rp_status)[a-z0-9_-]*)\]\][\s\S]*?\[\[\/\1\]\]/gi, "");
   out = out.replace(/<\/?(?:small|inner_info|scene_info|status|infoblock|info|hud|stats|ooc|think|thought)\b[^>]*>/gi, "");
   out = out.replace(/```(?:status|info|hud|css|html|yaml|json|markdown)?[\s\S]*?```/gi, "");
   out = out.replace(/(?:^|\n)[┌╔╭][─═\s\S]*?[┘╝╯](?=\n|$)/g, "");
@@ -3091,6 +3092,8 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
   let activeRange = sc.contextSnapshot?.rangeKey || "both3";
   let foundCtx = null;
   let currentItems = [];
+  let isDarkPaper = localStorage.getItem("fsb_ctx_dark_v1") === "1";
+  let showTranslated = true;
 
   const renderLoading = (msg) => {
     box.innerHTML = `
@@ -3102,15 +3105,29 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
   const buildItemsFromFound = (ctx, rangeObj) => {
     const start = Math.max(0, ctx.idx - rangeObj.before * 2);
     const end = Math.min(ctx.msgs.length - 1, ctx.idx + rangeObj.after * 2);
+    const isCurChat = ctx.sourceLabel === "현재 채팅방";
     const items = [];
     for (let i = start; i <= end; i++) {
       const m = ctx.msgs[i];
       const clean = stripInfoBlocks(m?.mes || "") || String(m?.mes || "").trim();
       if (!clean) continue;
+      let transText = "";
+      if (isCurChat) {
+        const domClone = document.querySelector(`#chat .mes[mesid="${i}"] .mes_text`)?.cloneNode(true);
+        if (domClone) {
+          domClone.querySelectorAll('style, script, details, .glm_info_block, pre, .status, [class*="info" i], [class*="status" i], [class*="inner" i], [class*="scene" i], [class*="hud" i]').forEach((el) => el.remove());
+          const domTxt = stripInfoBlocks(domClone.innerText || "");
+          if (domTxt && domTxt !== clean) transText = domTxt;
+        }
+      }
+      if (!transText && i === ctx.idx && sc.translatedText) {
+        transText = sc.translatedText;
+      }
       items.push({
         isUser: Boolean(m?.is_user),
         speaker: m?.is_user ? "나" : displayName,
         text: clean,
+        transText,
         isTarget: i === ctx.idx,
       });
     }
@@ -3123,6 +3140,7 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
       currentItems = buildItemsFromFound(foundCtx, rObj);
     }
     const isSaved = Boolean(sc.contextSnapshot?.items?.length);
+    const hasAnyTrans = currentItems.some((it) => Boolean(it.transText) || (it.isTarget && Boolean(sc.translatedText)));
     const sourceBadge = fromSnapshot
       ? "📌 소장된 회상"
       : foundCtx?.sourceLabel
@@ -3134,34 +3152,47 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
         <b>📖 ${escapeHtml(displayName)} — 그날의 장면 회상</b>
         <span class="fsb_hint">${escapeHtml(sourceBadge)}</span>
       </div>
-      ${
-        fromSnapshot
-          ? ""
-          : `<div class="fsb_ctx_range_row">
-              ${ranges
-                .map(
-                  (r) =>
-                    `<button type="button" class="fsb_chip ${r.key === activeRange ? "active" : ""}" data-rkey="${r.key}">${r.label}</button>`,
-                )
-                .join("")}
-            </div>`
-      }
-      <div class="fsb_ctx_list" id="fsb_ctx_list">
+      <div class="fsb_ctx_controls">
+        ${
+          fromSnapshot
+            ? "<div></div>"
+            : `<div class="fsb_ctx_range_row">
+                ${ranges
+                  .map(
+                    (r) =>
+                      `<button type="button" class="fsb_chip ${r.key === activeRange ? "active" : ""}" data-rkey="${r.key}">${r.label}</button>`,
+                  )
+                  .join("")}
+              </div>`
+        }
+        <div class="fsb_ctx_range_row">
+          ${
+            hasAnyTrans
+              ? `<button type="button" class="fsb_chip ${showTranslated ? "active" : ""}" id="fsb_ctx_lang_btn">${showTranslated ? "🇰🇷 번역" : "🇺🇸 원문"}</button>`
+              : ""
+          }
+          <button type="button" class="fsb_chip" id="fsb_ctx_paper_btn" title="소설 뷰어 바탕색 전환">${isDarkPaper ? "🌙 다크" : "☀️ 종이"}</button>
+        </div>
+      </div>
+      <div class="fsb_ctx_list ${isDarkPaper ? "is-dark" : ""}" id="fsb_ctx_list">
         ${
           currentItems.length === 0
             ? `<div class="fsb_hint" style="padding:18px 8px;text-align:center;">원본 채팅방에서 해당 장면을 찾지 못했어요. (채팅방이 삭제되었거나 내용이 수정되었을 수 있어요.)</div>`
             : currentItems
-                .map(
-                  (it) => `
+                .map((it) => {
+                  const mainTxt =
+                    showTranslated && (it.transText || (it.isTarget && sc.translatedText))
+                      ? it.transText || sc.translatedText
+                      : it.text;
+                  return `
                   <div class="fsb_ctx_turn ${it.isUser ? "is-user" : ""} ${it.isTarget ? "is-target" : ""}">
                     <div class="fsb_ctx_speaker">
-                      <span>${escapeHtml(it.speaker)}</span>
+                      <span>— ${escapeHtml(it.speaker)} —</span>
                       ${it.isTarget ? `<span class="fsb_ctx_target_badge">📌 스크랩한 장면</span>` : ""}
                     </div>
-                    <div>${escapeHtml(it.text)}</div>
-                    ${it.isTarget && sc.translatedText ? `<div class="fsb_ctx_trans">🇰🇷 ${escapeHtml(sc.translatedText)}</div>` : ""}
-                  </div>`,
-                )
+                    <div>${escapeHtml(mainTxt)}</div>
+                  </div>`;
+                })
                 .join("")
         }
       </div>
@@ -3190,6 +3221,25 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
         renderViewer(false);
       };
     });
+
+    const paperBtn = box.querySelector("#fsb_ctx_paper_btn");
+    if (paperBtn) {
+      paperBtn.onclick = () => {
+        playSfx("blip");
+        isDarkPaper = !isDarkPaper;
+        localStorage.setItem("fsb_ctx_dark_v1", isDarkPaper ? "1" : "0");
+        renderViewer(fromSnapshot);
+      };
+    }
+
+    const langBtn = box.querySelector("#fsb_ctx_lang_btn");
+    if (langBtn) {
+      langBtn.onclick = () => {
+        playSfx("blip");
+        showTranslated = !showTranslated;
+        renderViewer(fromSnapshot);
+      };
+    }
 
     const saveSnapBtn = box.querySelector("#fsb_ctx_save_snap");
     if (saveSnapBtn) {
