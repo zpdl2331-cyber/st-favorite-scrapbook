@@ -2240,6 +2240,7 @@ let isGeneratingNow = false;
 let genSafetyTimer = null;
 
 function showGenBadge() {
+  if (widgetCollapsed) return;
   isGeneratingNow = true;
   waitReactionText = "";
   const charKey = getCurrentCharKey();
