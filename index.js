@@ -4669,10 +4669,10 @@ async function openScrapbookModal(initialTab = "cards") {
 
       <div class="fsb_section_box" style="margin-top:10px;">
         <b>🎨 상단 바 왼쪽 표시 방식</b>
-        <div class="fsb_btn_row">
-          <button type="button" class="menu_button fsb_mini_btn fsb_bmode_btn ${entry.badgeMode === "both" ? "active" : ""}" data-bm="both">🖼️+😊 사진 + 감정 이모지</button>
+        <div class="fsb_bmode_row">
+          <button type="button" class="menu_button fsb_mini_btn fsb_bmode_btn ${entry.badgeMode === "both" ? "active" : ""}" data-bm="both">🖼️+😊 둘 다</button>
           <button type="button" class="menu_button fsb_mini_btn fsb_bmode_btn ${entry.badgeMode === "photo" ? "active" : ""}" data-bm="photo">🖼️ 사진만</button>
-          <button type="button" class="menu_button fsb_mini_btn fsb_bmode_btn ${entry.badgeMode === "emoji" ? "active" : ""}" data-bm="emoji">😊 감정 이모지만</button>
+          <button type="button" class="menu_button fsb_mini_btn fsb_bmode_btn ${entry.badgeMode === "emoji" ? "active" : ""}" data-bm="emoji">😊 이모지만</button>
         </div>
 
         <div class="fsb_field" style="margin-top:6px;">
