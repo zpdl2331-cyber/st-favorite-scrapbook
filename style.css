@@ -92,9 +92,10 @@
 }
 #fsb_memory_widget {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 5px 8px;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
   border-radius: 0 12px 12px 0;
   background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.95));
   border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
@@ -107,6 +108,34 @@
   -webkit-user-select: none;
   box-shadow: 2px 5px 18px rgba(0, 0, 0, 0.28);
   transition: transform 0.12s ease, border-color 0.15s ease;
+  overflow: hidden;
+}
+.fsb-w-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
+}
+.fsb-w-close-zone {
+  width: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(128, 128, 128, 0.14);
+  border-left: 1px solid rgba(128, 128, 128, 0.22);
+  color: inherit;
+  font-size: 0.82em;
+  opacity: 0.78;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.fsb-w-close-zone:hover,
+.fsb-w-close-zone:active {
+  background: rgba(128, 128, 128, 0.28);
+  opacity: 1;
 }
 #fsb_bookmark_dock.fsb-mood-blush #fsb_memory_widget {
   border-left-color: #ff7fb2;
@@ -1458,4 +1487,56 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
     padding: 15px 14px;
     font-size: 0.93em;
   }
+}
+
+/* 이미지 크롭 모달 */
+.fsb_crop_box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.fsb_crop_stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #141218;
+  border: 2px solid var(--fsb-accent, #ff7fb2);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  max-width: 100%;
+}
+.fsb_crop_stage:active {
+  cursor: grabbing;
+}
+.fsb_crop_stage img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  transform-origin: center center;
+}
+.fsb_crop_grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+.fsb_crop_controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.fsb_crop_ratios {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }

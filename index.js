@@ -632,6 +632,168 @@ async function fileToCleanDataUrl(file) {
   return c.toDataURL("image/jpeg", 0.86);
 }
 
+async function cropImageFileWithModal(file) {
+  const url = URL.createObjectURL(file);
+  const img = await loadImgFromSrc(url);
+  if (!img) {
+    URL.revokeObjectURL(url);
+    throw new Error("이미지를 불러오지 못했습니다.");
+  }
+
+  const ratios = [
+    { key: "3:4", label: "3:4 세로", w: 3, h: 4 },
+    { key: "1:1", label: "1:1 정사각", w: 1, h: 1 },
+    { key: "4:3", label: "4:3 가로", w: 4, h: 3 },
+    { key: "orig", label: "원본 비율", w: img.width, h: img.height },
+  ];
+  let activeRatio = ratios[0];
+  let zoom = 1;
+  let panX = 0;
+  let panY = 0;
+  let stageW = 240;
+  let stageH = 320;
+  let baseScale = 1;
+
+  const box = document.createElement("div");
+  box.className = "fsb_crop_box";
+  box.innerHTML = `
+    <div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <b>✂️ 최애 사진 구도 맞추기</b>
+      <span class="fsb_hint">드래그·확대로 얼굴 위치 조절</span>
+    </div>
+    <div class="fsb_crop_ratios" id="fsb_crop_ratios">
+      ${ratios
+        .map((r) => `<button type="button" class="fsb_chip ${r.key === activeRatio.key ? "active" : ""}" data-ratio="${r.key}">${r.label}</button>`)
+        .join("")}
+    </div>
+    <div class="fsb_crop_stage" id="fsb_crop_stage">
+      <img id="fsb_crop_img" src="${url}" alt="" />
+      <div class="fsb_crop_grid"></div>
+    </div>
+    <div class="fsb_crop_controls">
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.86em;">
+        <span>🔍 확대</span>
+        <input id="fsb_crop_zoom" type="range" min="1" max="3.2" step="0.05" value="1" style="flex:1;" />
+        <span id="fsb_crop_zoom_val">1.0x</span>
+      </label>
+    </div>
+  `;
+
+  const stage = box.querySelector("#fsb_crop_stage");
+  const imgEl = box.querySelector("#fsb_crop_img");
+  const zoomInput = box.querySelector("#fsb_crop_zoom");
+  const zoomVal = box.querySelector("#fsb_crop_zoom_val");
+
+  const clampPan = () => {
+    const drawW = img.width * baseScale * zoom;
+    const drawH = img.height * baseScale * zoom;
+    const maxX = Math.max(0, (drawW - stageW) / 2);
+    const maxY = Math.max(0, (drawH - stageH) / 2);
+    panX = Math.max(-maxX, Math.min(maxX, panX));
+    panY = Math.max(-maxY, Math.min(maxY, panY));
+  };
+
+  const applyLayout = (resetPan = false) => {
+    const maxBoxW = Math.min(280, Math.max(200, window.innerWidth - 96));
+    const maxBoxH = Math.min(310, Math.max(190, Math.floor(window.innerHeight * 0.42)));
+    const ar = activeRatio.w / activeRatio.h;
+    stageW = maxBoxW;
+    stageH = Math.round(stageW / ar);
+    if (stageH > maxBoxH) {
+      stageH = maxBoxH;
+      stageW = Math.round(stageH * ar);
+    }
+    stage.style.width = `${stageW}px`;
+    stage.style.height = `${stageH}px`;
+    baseScale = Math.max(stageW / img.width, stageH / img.height);
+    if (resetPan) {
+      panX = 0;
+      panY = 0;
+    }
+    clampPan();
+    const s = baseScale * zoom;
+    imgEl.style.width = `${img.width}px`;
+    imgEl.style.height = `${img.height}px`;
+    imgEl.style.transform = `translate(-50%, -50%) translate(${panX}px, ${panY}px) scale(${s})`;
+  };
+
+  box.querySelectorAll("[data-ratio]").forEach((btn) => {
+    btn.onclick = () => {
+      playSfx("blip");
+      const k = btn.getAttribute("data-ratio");
+      activeRatio = ratios.find((r) => r.key === k) || ratios[0];
+      box.querySelectorAll("[data-ratio]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-ratio") === k));
+      applyLayout(true);
+    };
+  });
+
+  zoomInput.oninput = () => {
+    zoom = Number(zoomInput.value) || 1;
+    zoomVal.textContent = `${zoom.toFixed(1)}x`;
+    applyLayout(false);
+  };
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  stage.onpointerdown = (e) => {
+    e.preventDefault();
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    stage.setPointerCapture?.(e.pointerId);
+  };
+  stage.onpointermove = (e) => {
+    if (!dragging) return;
+    panX += e.clientX - lastX;
+    panY += e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    clampPan();
+    const s = baseScale * zoom;
+    imgEl.style.transform = `translate(-50%, -50%) translate(${panX}px, ${panY}px) scale(${s})`;
+  };
+  stage.onpointerup = () => {
+    dragging = false;
+  };
+  stage.onpointercancel = () => {
+    dragging = false;
+  };
+
+  applyLayout(true);
+  const ok = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
+    okButton: "✂️ 이 구도로 저장",
+    cancelButton: "취소",
+  });
+
+  if (!ok) {
+    URL.revokeObjectURL(url);
+    return null;
+  }
+
+  // 크롭된 영역을 480px 기준으로 고화질 JPEG 출력
+  const totalScale = baseScale * zoom;
+  const cropW = stageW / totalScale;
+  const cropH = stageH / totalScale;
+  const sx = Math.max(0, img.width / 2 - cropW / 2 - panX / totalScale);
+  const sy = Math.max(0, img.height / 2 - cropH / 2 - panY / totalScale);
+  const sw = Math.min(img.width - sx, cropW);
+  const sh = Math.min(img.height - sy, cropH);
+
+  const maxSide = 480;
+  const finalScale = maxSide / Math.max(stageW, stageH);
+  const outW = Math.max(1, Math.round(stageW * finalScale));
+  const outH = Math.max(1, Math.round(stageH * finalScale));
+
+  const c = document.createElement("canvas");
+  c.width = outW;
+  c.height = outH;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+  URL.revokeObjectURL(url);
+  return c.toDataURL("image/jpeg", 0.88);
+}
+
 function pickImageFilesSafe({ multiple = false } = {}) {
   return new Promise((resolve) => {
     const inp = document.createElement("input");
@@ -1352,19 +1514,21 @@ function renderMemoryWidget() {
 
   widget.title = "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접히고, 위아래 드래그로 이동)";
   widget.innerHTML = `
-    <div class="fsb-w-top-row">
-      <div class="fsb-w-left">
-        ${leftBadgeHtml}
-        <div class="fsb-w-stats">${escapeHtml(displayName)} · ${entry.totalTurnsSeen}턴 · 💌 ${scraps.length}</div>
+    <div class="fsb-w-main">
+      <div class="fsb-w-top-row">
+        <div class="fsb-w-left">
+          ${leftBadgeHtml}
+          <div class="fsb-w-stats">${escapeHtml(displayName)} · ${entry.totalTurnsSeen}턴 · 💌 ${scraps.length}</div>
+        </div>
+        <div class="fsb-w-actions">
+          <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 대사·명서술 골라 담기">✨</button>
+          <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="바로 미니토크 펼치기">✍️</button>
+          <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
+        </div>
       </div>
-      <div class="fsb-w-actions">
-        <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 대사·명서술 골라 담기">✨</button>
-        <button type="button" class="fsb-w-icon-btn fsb-w-talk-toggle" title="바로 미니토크 펼치기">✍️</button>
-        <button type="button" class="fsb-w-icon-btn fsb-w-whisper" title="지금 캐릭터 속마음 1줄 듣기">💬</button>
-        <button type="button" class="fsb-w-icon-btn fsb-w-collapse" title="왼쪽 색깔 막대로 접기">◀</button>
-      </div>
+      <div class="fsb-w-quote">${quoteHtml}</div>
     </div>
-    <div class="fsb-w-quote">${quoteHtml}</div>
+    <button type="button" class="fsb-w-close-zone fsb-w-collapse" title="눌러서 왼쪽 책갈피로 접기">◀</button>
   `;
 
   renderInlineTalkPanel(widget, charKey, displayName);
@@ -4440,7 +4604,8 @@ async function openScrapbookModal(initialTab = "cards") {
       try {
         let lastSaved = null;
         for (const f of files) {
-          const dataUrl = await fileToCleanDataUrl(f);
+          const dataUrl = await cropImageFileWithModal(f);
+          if (!dataUrl) continue;
           lastSaved = await addGalleryPhoto(selectedKey, dataUrl);
         }
         if (lastSaved) {
