@@ -92,6 +92,11 @@
   gap: 0;
   max-height: 76dvh;
 }
+@media (min-width: 960px) {
+  #fsb_bookmark_dock.is-open {
+    width: clamp(235px, 22vw, 300px);
+  }
+}
 #fsb_memory_widget {
   position: relative;
   display: flex;
