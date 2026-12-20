@@ -1953,7 +1953,7 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
             ${history
               .slice(-20)
               .map(
-                (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
+                (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${escapeHtml(t.text)}</div>`
               )
               .join("")}
           </div>`
@@ -3705,7 +3705,7 @@ async function openScrapbookModal(initialTab = "cards") {
                       ${talkHistory
                         .slice(-6)
                         .map(
-                          (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
+                          (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${escapeHtml(t.text)}</div>`
                         )
                         .join("")}
                     </div>`
