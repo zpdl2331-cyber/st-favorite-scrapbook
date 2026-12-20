@@ -3477,7 +3477,10 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
 
     setTimeout(() => {
       const listEl = box.querySelector("#fsb_ctx_list");
-      if (listEl) listEl.scrollTop = 0;
+      if (listEl) {
+        listEl.scrollTop = 0;
+        attachAutoHideScroll(listEl);
+      }
     }, 20);
   };
 
@@ -3497,6 +3500,21 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
     wide: true,
     allowOutsideClick: true,
   });
+}
+
+function attachAutoHideScroll(el) {
+  if (!el || el._fsbScrollBound) return;
+  el._fsbScrollBound = true;
+  let timer = null;
+  el.addEventListener(
+    "scroll",
+    () => {
+      el.classList.add("is-scrolling");
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => el.classList.remove("is-scrolling"), 750);
+    },
+    { passive: true },
+  );
 }
 
 /* ==================== 메인 모달 (스크랩북 + 일기·독백 + 프사·갤러리) ==================== */
@@ -3545,6 +3563,7 @@ async function openScrapbookModal(initialTab = "cards") {
 
   const modal = document.createElement("div");
   modal.className = "fsb_modal";
+  attachAutoHideScroll(modal);
 
   function renderModal() {
     const latestStore = loadStore();

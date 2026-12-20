@@ -336,6 +336,33 @@
   overflow-y: auto;
   padding-right: 4px;
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.fsb_modal::-webkit-scrollbar,
+.fsb_ctx_list::-webkit-scrollbar {
+  width: 4px;
+}
+.fsb_modal::-webkit-scrollbar-track,
+.fsb_ctx_list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.fsb_modal::-webkit-scrollbar-thumb,
+.fsb_ctx_list::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+.fsb_modal.is-scrolling,
+.fsb_ctx_list.is-scrolling {
+  scrollbar-color: rgba(128, 128, 128, 0.42) transparent;
+}
+.fsb_modal.is-scrolling::-webkit-scrollbar-thumb,
+.fsb_ctx_list.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.42);
+}
+.fsb_ctx_list {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
 }
 .fsb_modal.fsb_fullscreen {
   max-height: none !important;
