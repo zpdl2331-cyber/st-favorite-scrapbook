@@ -140,7 +140,7 @@
   width: 6px;
   height: 50px;
   border-radius: 0 6px 6px 0;
-  background: #ff7fb2;
+  background: var(--fsb-accent, #ff7fb2);
   box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.28);
 }
 #fsb_bookmark_dock.fsb-mood-blush .fsb-bm-bar {
@@ -180,7 +180,7 @@
   justify-content: center;
   font-size: 0.96em;
   flex-shrink: 0;
-  background: rgba(255, 140, 185, 0.14);
+  background: var(--fsb-accent-soft, rgba(255, 140, 185, 0.14));
   border: 1px solid rgba(255, 140, 185, 0.35);
 }
 #fsb_memory_widget .fsb-w-stats {
@@ -530,8 +530,8 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   margin-top: 4px;
   padding: 8px 12px;
   border-radius: 10px;
-  background: rgba(255, 145, 190, 0.14);
-  border: 1px solid rgba(255, 155, 197, 0.5);
+  background: var(--fsb-accent-soft, rgba(255, 145, 190, 0.14));
+  border: 1px solid var(--fsb-accent, rgba(255, 155, 197, 0.5));
   font-size: 0.88em;
   line-height: 1.45;
   display: flex;
@@ -574,7 +574,7 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
 }
 .fsb_talk_line.user {
   align-self: flex-end;
-  background: rgba(255, 140, 185, 0.24);
+  background: var(--fsb-accent-soft, rgba(255, 140, 185, 0.24));
   border-bottom-right-radius: 3px;
 }
 .fsb_talk_line.char {
@@ -637,8 +637,8 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
 }
 .fsb_tab_btn.active {
   opacity: 1;
-  background: rgba(255, 140, 185, 0.22) !important;
-  border-color: rgba(255, 140, 185, 0.72) !important;
+  background: var(--fsb-accent-soft, rgba(255, 140, 185, 0.22)) !important;
+  border-color: var(--fsb-accent, rgba(255, 140, 185, 0.72)) !important;
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
   font-weight: 700;
 }
@@ -874,7 +874,7 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   font-size: 0.78em;
   padding: 2px 7px;
   border-radius: 5px;
-  background: rgba(255, 140, 180, 0.18);
+  background: var(--fsb-accent-soft, rgba(255, 140, 180, 0.18));
 }
 .fsb_card_actions {
   display: flex;
@@ -1355,7 +1355,7 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   justify-content: space-between;
   padding: 8px 11px;
   border: none;
-  background: rgba(255, 140, 185, 0.14);
+  background: var(--fsb-accent-soft, rgba(255, 140, 185, 0.14));
   color: inherit;
   font-weight: 700;
   font-size: 0.9em;
