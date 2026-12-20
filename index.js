@@ -1049,6 +1049,50 @@ async function replyMiniTalk(charKey, userText, talkHistory = []) {
   return cleaned.replace(/^[\s"'“”‘’「]+|[\s"'“”‘’」]+$/g, "").replace(/["“”]/g, "").trim();
 }
 
+async function rerollLastMiniTalk(charKey, btnEl, onDone) {
+  const store = loadStore();
+  const entry = getCharEntry(store, charKey);
+  const hist = entry.talkHistory || [];
+  if (hist.length < 2 || hist[hist.length - 1]?.role !== "char") return;
+  let lastUserIdx = -1;
+  for (let i = hist.length - 2; i >= 0; i--) {
+    if (hist[i]?.role === "user") {
+      lastUserIdx = i;
+      break;
+    }
+  }
+  if (lastUserIdx < 0) return;
+
+  const jobKey = `talk_reroll:${charKey}`;
+  const job = beginCancellableJob(jobKey, () => {
+    if (btnEl) btnEl.textContent = "🔄";
+  });
+  if (!job) return;
+  playSfx("blip");
+  if (btnEl) btnEl.textContent = "⏳";
+  try {
+    const userMsg = hist[lastUserIdx].text;
+    const baseHist = hist.slice(0, lastUserIdx);
+    const reply = await replyMiniTalk(charKey, userMsg, baseHist);
+    if (job.cancelled) return;
+    if (reply) {
+      const st2 = loadStore();
+      const en2 = getCharEntry(st2, charKey);
+      if (en2.talkHistory?.length) {
+        en2.talkHistory[en2.talkHistory.length - 1] = { role: "char", text: reply, ts: Date.now() };
+        saveStore(st2);
+      }
+      playSfx("flip");
+      onDone?.();
+    }
+  } catch (err) {
+    if (!job.cancelled) toastr?.error?.(err?.message || "미니토크 리롤 실패");
+  } finally {
+    finishCancellableJob(jobKey, job);
+    if (!job.cancelled && btnEl) btnEl.textContent = "🔄";
+  }
+}
+
 async function generatePovMirror(charKey, mesid) {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
@@ -1943,6 +1987,7 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     <div class="fsb_mini_talk_head">
       <span>💬 미니토크 ${history.length > 0 ? `(${history.length})` : ""}</span>
       <div style="display:flex;align-items:center;gap:4px;">
+        ${history.length >= 2 && history[history.length - 1]?.role === "char" ? `<button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_reroll" title="마지막 대답 리롤">🔄</button>` : ""}
         ${history.length > 0 ? `<button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
         <button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_close" title="미니토크 닫기">✕</button>
       </div>
@@ -2021,6 +2066,14 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     };
     resizeHandle.onpointerup = endResize;
     resizeHandle.onpointercancel = endResize;
+  }
+
+  const rerollBtn = panel.querySelector("#fsb_w_talk_reroll");
+  if (rerollBtn) {
+    rerollBtn.onclick = () =>
+      rerollLastMiniTalk(charKey, rerollBtn, () => {
+        renderInlineTalkPanel(widget, charKey, displayName);
+      });
   }
 
   const clearBtn = panel.querySelector("#fsb_w_talk_clear");
@@ -3714,6 +3767,7 @@ async function openScrapbookModal(initialTab = "cards") {
               <div class="fsb_talk_input_row">
                 <input id="fsb_talk_input" class="text_pole" type="text" placeholder="여기서 바로 말 걸기 (본편 반영 X)" style="flex:1;" />
                 <button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_send">전송</button>
+                ${talkHistory.length >= 2 && talkHistory[talkHistory.length - 1]?.role === "char" ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_reroll" title="마지막 대답 리롤">🔄</button>` : ""}
                 ${talkHistory.length > 0 ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
               </div>`
             : ""
@@ -3857,6 +3911,14 @@ async function openScrapbookModal(initialTab = "cards") {
     }
     const talkInput = modal.querySelector("#fsb_talk_input");
     const talkSend = modal.querySelector("#fsb_talk_send");
+    const talkReroll = modal.querySelector("#fsb_talk_reroll");
+    if (talkReroll) {
+      talkReroll.onclick = () =>
+        rerollLastMiniTalk(selectedKey, talkReroll, () => {
+          renderMemoryWidget();
+          renderModal();
+        });
+    }
     const talkClear = modal.querySelector("#fsb_talk_clear");
     if (talkClear) {
       talkClear.onclick = () => {

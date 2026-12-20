@@ -297,12 +297,13 @@
   width: 34px;
   height: 3.5px;
   border-radius: 999px;
-  background: rgba(128, 128, 128, 0.42);
-  transition: background 0.15s ease, width 0.15s ease;
+  background: var(--fsb-accent, rgba(128, 128, 128, 0.45));
+  opacity: 0.55;
+  transition: opacity 0.15s ease, width 0.15s ease;
 }
 .fsb_talk_resize_handle:hover::before,
 .fsb_talk_resize_handle:active::before {
-  background: var(--fsb-accent, #ff7fb2);
+  opacity: 1;
   width: 48px;
 }
 .fsb_pov_popup {
@@ -923,12 +924,13 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   width: 34px;
   height: 3.5px;
   border-radius: 999px;
-  background: rgba(128, 128, 128, 0.42);
-  transition: background 0.15s ease, width 0.15s ease;
+  background: var(--fsb-accent, rgba(128, 128, 128, 0.45));
+  opacity: 0.55;
+  transition: opacity 0.15s ease, width 0.15s ease;
 }
 .fsb_talk_resize_handle:hover::before,
 .fsb_talk_resize_handle:active::before {
-  background: var(--fsb-accent, #ff7fb2);
+  opacity: 1;
   width: 48px;
 }
 .fsb_field label {
