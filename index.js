@@ -336,6 +336,13 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function wrapQuoteClean(str) {
+  const s = String(str || "")
+    .replace(/^[\s"'“”‘’「『]+|[\s"'“”‘’」』]+$/g, "")
+    .trim();
+  return s ? `“${s}”` : "";
+}
+
 function formatDateKo(ts) {
   const d = new Date(ts || Date.now());
   const y = d.getFullYear();
@@ -1485,17 +1492,20 @@ function renderMemoryWidget() {
 
   let quoteHtml = "마음에 남는 대사 옆 💌 버튼으로 순간을 간직해보세요";
   if (isGeneratingNow && waitReactionText) {
-    quoteHtml = `💭 “${escapeHtml(waitReactionText)}”`;
+    quoteHtml = `💭 ${escapeHtml(wrapQuoteClean(waitReactionText))}`;
   } else if (isGeneratingNow) {
     quoteHtml = `⏳ 방금 보낸 말에 대한 ${escapeHtml(displayName)}의 반응을 기다리는 중…`;
   } else if (entry.lastWhisper) {
-    quoteHtml = `💬 “${escapeHtml(entry.lastWhisper)}”`;
+    quoteHtml = `💬 ${escapeHtml(wrapQuoteClean(entry.lastWhisper))}`;
   } else if (scraps.length > 0) {
     const idx = ((currentQuoteIndex % scraps.length) + scraps.length) % scraps.length;
     const picked = scraps[idx];
-    const preview = (picked.translatedText || picked.originalText || "").replace(/\s+/g, " ").trim();
+    const preview = (picked.translatedText || picked.originalText || "")
+      .replace(/\s+/g, " ")
+      .replace(/^[\s"'“”‘’「『]+|[\s"'“”‘’」』]+$/g, "")
+      .trim();
     const short = preview.length > 72 ? preview.slice(0, 72) + "…" : preview;
-    quoteHtml = `“${escapeHtml(short)}”`;
+    quoteHtml = escapeHtml(wrapQuoteClean(short));
   }
 
   widget.title = "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접히고, 위아래 드래그로 이동)";
@@ -3624,7 +3634,7 @@ async function openScrapbookModal(initialTab = "cards") {
       </div>
 
       <div class="fsb_whisper_bubble" id="fsb_modal_whisper">
-        <span id="fsb_modal_whisper_txt">${entry.lastWhisper ? `💬 “${escapeHtml(entry.lastWhisper)}”` : `👆 <b>${escapeHtml(displayName)}</b>의 지금 속마음을 살짝 엿볼 수 있어요!`}</span>
+        <span id="fsb_modal_whisper_txt">${entry.lastWhisper ? `💬 ${escapeHtml(wrapQuoteClean(entry.lastWhisper))}` : `👆 <b>${escapeHtml(displayName)}</b>의 지금 속마음을 살짝 엿볼 수 있어요!`}</span>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_modal_whisper_btn">💬 속마음</button>
       </div>
 
@@ -3757,7 +3767,7 @@ async function openScrapbookModal(initialTab = "cards") {
           en.talkHistory = [];
           saveStore(st);
           playSfx("next");
-          if (txtEl) txtEl.innerHTML = `💬 “${escapeHtml(w)}”`;
+          if (txtEl) txtEl.innerHTML = `💬 ${escapeHtml(wrapQuoteClean(w))}`;
           renderMemoryWidget();
           renderModal();
         } else if (txtEl) {
@@ -4466,7 +4476,7 @@ async function openScrapbookModal(initialTab = "cards") {
                     </div>
                     <div class="fsb_scrap_row_body ${isExp ? "expanded" : "compact"}">${escapeHtml(primaryText)}</div>
                     ${secondaryText && isExp ? `<div class="fsb_scrap_row_orig">${escapeHtml(secondaryText)}</div>` : ""}
-                    ${sc.memo ? `<div class="fsb_card_memo" style="margin-top:4px;">“${escapeHtml(sc.memo)}”</div>` : ""}
+                    ${sc.memo ? `<div class="fsb_card_memo" style="margin-top:4px;">${escapeHtml(wrapQuoteClean(sc.memo))}</div>` : ""}
                   </div>`;
                 })
                 .join("")}
