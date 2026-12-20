@@ -893,11 +893,13 @@ function extractDialoguesOnly(text) {
 
 function getRecentChatSnippet(limit = 6) {
   if (!Array.isArray(chat) || chat.length === 0) return "";
-  return chat
-    .slice(-limit)
-    .map((m) => {
+  const slice = chat.slice(-limit);
+  return slice
+    .map((m, idx) => {
       const who = m.is_user ? "유저" : m.name || "캐릭터";
-      const clean = stripInfoBlocks(m.mes || "").slice(0, 420);
+      const raw = m?.extra?.glm_translation || m?.extra?.display_text || m.mes || "";
+      const maxLen = idx >= slice.length - 2 ? 900 : 450;
+      const clean = (stripInfoBlocks(raw) || stripInfoBlocks(m.mes || "")).slice(0, maxLen);
       return `${who}: ${clean}`;
     })
     .filter((x) => x.length > 5)
@@ -1018,13 +1020,14 @@ async function replyMiniTalk(charKey, userText, talkHistory = []) {
 
   const sys = [
     `당신은 '${ch?.name || entry.name}'입니다. 본편 RP가 진행되는 바로 지금 순간, 유저가 짧게 건넨 한마디에 1~2문장(60자 이내)으로 짧고 자연스럽게 대답하세요.`,
-    "중요 안전 규칙:",
-    "1) 본편 대화의 직전 감정선과 태도(싸우는 중이면 여전히 차갑거나 날 선 태도, 다정하면 다정한 태도)를 100% 그대로 유지하세요.",
-    "2) 본편 스토리에 없는 화해, 사과, 고백, 미래 약속을 임의로 지어내거나 태도를 급변시키지 마세요.",
-    "3) 이 대화는 본편에 기록되지 않는 대기실 귓속말이므로 짧고 담백하게 반응하세요.",
-    `캐릭터 설명: ${(ch?.description || "").slice(0, 500)}`,
-    `성격: ${(ch?.personality || "").slice(0, 250)}`,
-    entry.lastWhisper ? `방금 캐릭터의 속마음: "${entry.lastWhisper}"` : "",
+    "중요 규칙:",
+    "1) 초기 캐릭터 시트보다 아래 '방금 본편 RP 상황'에서 캐릭터가 유저를 대하는 현재 관계·말투·감정선을 최우선으로 따르세요.",
+    "2) 제3자나 외부 일 때문에 속으로 짜증나 있더라도, 본편에서 유저에게 다정하고 친밀한 상태라면 유저에게는 그 다정하고 자연스러운 태도를 그대로 유지하세요.",
+    "3) 본편 스토리에 없는 사건·고백·태도 급변을 임의로 지어내지 말고, 대화의 흐름에 맞게 담백하게 반응하세요.",
+    entry.relationSummary ? `현재 두 사람의 관계: ${entry.relationSummary}` : "",
+    `캐릭터 기본 정보: ${(ch?.description || "").slice(0, 400)}`,
+    `성격: ${(ch?.personality || "").slice(0, 200)}`,
+    entry.lastWhisper ? `참고용 속마음: "${entry.lastWhisper}"` : "",
     snippet ? `방금 본편 RP 상황:\n${snippet}` : "",
   ]
     .filter(Boolean)
