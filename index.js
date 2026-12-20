@@ -3124,7 +3124,7 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
     }
     const isSaved = Boolean(sc.contextSnapshot?.items?.length);
     const sourceBadge = fromSnapshot
-      ? "📌 노트에 소장된 장면"
+      ? "📌 소장된 회상"
       : foundCtx?.sourceLabel
         ? `📂 ${foundCtx.sourceLabel}`
         : "";
@@ -3169,7 +3169,7 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${
             currentItems.length > 0 && !fromSnapshot
-              ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_save_snap">💾 이 앞뒤 장면 노트에 소장</button>`
+              ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_ctx_save_snap">💾 이 회상 장면 소장</button>`
               : ""
           }
           ${
