@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS = {
   showMemoryWidget: true,
   sfxEnabled: true,
   typingSfxMode: "note", // note | all | off
+  bgmMode: "off", // off | rain | fire | night
+  bgmVolume: 0.22,
   profileId: "",
   povProfileId: "",
 };
@@ -167,6 +169,189 @@ function playSfx(type = "blip") {
       });
     }
   } catch {}
+}
+
+/* ==================== 환경 ASMR BGM (Web Audio 자체 합성, 용량 0KB) ==================== */
+let bgmState = null; // { mode, masterGain, nodes, timer }
+let bgmNoiseBuffer = null;
+
+function getOrCreateAmbientNoiseBuffer(ctx) {
+  if (bgmNoiseBuffer && bgmNoiseBuffer.sampleRate === ctx.sampleRate) return bgmNoiseBuffer;
+  const len = ctx.sampleRate * 4;
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  // 부드러운 핑크/브라운 혼합 노이즈 (고음 치찰음 억제)
+  let b0 = 0, b1 = 0, b2 = 0, last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + w * 0.029;
+    b1 = 0.985 * b1 + w * 0.032;
+    b2 = 0.95 * b2 + w * 0.048;
+    const pink = (b0 + b1 + b2 + w * 0.018) * 1.8;
+    last = (last + 0.03 * w) / 1.03;
+    data[i] = Math.max(-0.95, Math.min(0.95, pink * 0.55 + last * 1.6));
+  }
+  bgmNoiseBuffer = buf;
+  return buf;
+}
+
+function stopAmbientBgm() {
+  if (!bgmState) return;
+  try {
+    if (bgmState.timer) clearInterval(bgmState.timer);
+    bgmState.nodes.forEach((n) => {
+      try { n.stop?.(); } catch {}
+      try { n.disconnect?.(); } catch {}
+    });
+  } catch {}
+  bgmState = null;
+}
+
+function spawnFireCrackle(ctx, dest) {
+  try {
+    const dur = 0.018 + Math.random() * 0.025;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i / len, 2.2);
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1100 + Math.random() * 2100;
+    bp.Q.value = 1.6;
+    const g = ctx.createGain();
+    g.gain.value = 0.14 + Math.random() * 0.22;
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start();
+  } catch {}
+}
+
+function updateAmbientBgm() {
+  try {
+    const s = getSettings();
+    const mode = s.bgmMode || "off";
+    const vol = Math.max(0.02, Math.min(0.65, Number(s.bgmVolume) || 0.22));
+    if (mode === "off") {
+      stopAmbientBgm();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    if (bgmState && bgmState.mode === mode) {
+      bgmState.masterGain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.08);
+      return;
+    }
+
+    stopAmbientBgm();
+    const ctx = audioCtx;
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
+    masterGain.gain.setTargetAtTime(vol, ctx.currentTime, 0.25);
+    masterGain.connect(ctx.destination);
+
+    const nodes = [masterGain];
+    const buf = getOrCreateAmbientNoiseBuffer(ctx);
+    let timer = null;
+
+    if (mode === "rain") {
+      const src1 = ctx.createBufferSource();
+      src1.buffer = buf;
+      src1.loop = true;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 1350;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.14;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 260;
+      lfo.connect(lfoGain);
+      lfoGain.connect(lp.frequency);
+
+      const baseGain = ctx.createGain();
+      baseGain.gain.value = 0.55;
+      src1.connect(lp);
+      lp.connect(baseGain);
+      baseGain.connect(masterGain);
+
+      // 빗방울 고음 미세 레이어
+      const src2 = ctx.createBufferSource();
+      src2.buffer = buf;
+      src2.loop = true;
+      src2.playbackRate.value = 1.18;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 3200;
+      bp.Q.value = 0.9;
+      const dropGain = ctx.createGain();
+      dropGain.gain.value = 0.12;
+      src2.connect(bp);
+      bp.connect(dropGain);
+      dropGain.connect(masterGain);
+
+      src1.start();
+      src2.start(0, 1.3);
+      lfo.start();
+      nodes.push(src1, src2, lp, lfo, lfoGain, baseGain, bp, dropGain);
+    } else if (mode === "fire") {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 280;
+      const warmth = ctx.createGain();
+      warmth.gain.value = 0.65;
+      src.connect(lp);
+      lp.connect(warmth);
+      warmth.connect(masterGain);
+      src.start();
+      nodes.push(src, lp, warmth);
+
+      timer = setInterval(() => {
+        if (!bgmState || bgmState.mode !== "fire" || audioCtx?.state !== "running") return;
+        if (Math.random() < 0.42) spawnFireCrackle(ctx, masterGain);
+      }, 170);
+    } else if (mode === "night") {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 420;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.08;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 180;
+      lfo.connect(lfoGain);
+      lfoGain.connect(lp.frequency);
+      const ng = ctx.createGain();
+      ng.gain.value = 0.5;
+      src.connect(lp);
+      lp.connect(ng);
+      ng.connect(masterGain);
+      src.start();
+      lfo.start();
+      nodes.push(src, lp, lfo, lfoGain, ng);
+    }
+
+    bgmState = { mode, masterGain, nodes, timer };
+  } catch {}
+}
+
+function getBgmLabel(mode) {
+  if (mode === "rain") return "🌧️ 빗소리";
+  if (mode === "fire") return "🔥 벽난로";
+  if (mode === "night") return "🌙 밤바람";
+  return "🎧 BGM OFF";
 }
 
 function loadStore() {
@@ -2627,7 +2812,10 @@ async function openScrapbookModal(initialTab = "cards") {
 
       <div class="fsb_whisper_bubble" id="fsb_modal_whisper">
         <span id="fsb_modal_whisper_txt">${entry.lastWhisper ? `💬 “${escapeHtml(entry.lastWhisper)}”` : `👆 <b>${escapeHtml(displayName)}</b>의 지금 속마음을 살짝 엿볼 수 있어요!`}</span>
-        <button type="button" class="menu_button fsb_mini_btn" id="fsb_modal_whisper_btn">💬 속마음</button>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_modal_bgm_btn" title="환경 ASMR 배경음 전환 (끄기/빗소리/벽난로/밤바람)">${getBgmLabel(s.bgmMode)}</button>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_modal_whisper_btn">💬 속마음</button>
+        </div>
       </div>
 
       <div class="fsb_mini_talk_box">
@@ -2766,6 +2954,21 @@ async function openScrapbookModal(initialTab = "cards") {
     }
     const wBtnEl = modal.querySelector("#fsb_modal_whisper_btn");
     if (wBtnEl) wBtnEl.onclick = triggerWhisper;
+    const bgmBtnEl = modal.querySelector("#fsb_modal_bgm_btn");
+    if (bgmBtnEl) {
+      bgmBtnEl.onclick = () => {
+        const order = ["off", "rain", "fire", "night"];
+        const cur = s.bgmMode || "off";
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        s.bgmMode = next;
+        saveSettingsDebounced();
+        const sel = document.getElementById("fsb_bgm_mode");
+        if (sel) sel.value = next;
+        playSfx("blip");
+        updateAmbientBgm();
+        renderModal();
+      };
+    }
 
     const talkToggleBtn = modal.querySelector("#fsb_modal_talk_toggle");
     if (talkToggleBtn) {
@@ -3716,6 +3919,24 @@ function initSettingsPanel() {
       if (s.typingSfxMode !== "off") playSfx("type");
     };
   }
+  const bgmSel = document.getElementById("fsb_bgm_mode");
+  const bgmVol = document.getElementById("fsb_bgm_volume");
+  if (bgmSel) {
+    bgmSel.value = s.bgmMode || "off";
+    bgmSel.onchange = () => {
+      s.bgmMode = bgmSel.value;
+      saveSettingsDebounced();
+      updateAmbientBgm();
+    };
+  }
+  if (bgmVol) {
+    bgmVol.value = String(s.bgmVolume ?? 0.22);
+    bgmVol.oninput = () => {
+      s.bgmVolume = Number(bgmVol.value) || 0.22;
+      saveSettingsDebounced();
+      updateAmbientBgm();
+    };
+  }
   if (profSel) {
     const profiles = getConnectionProfiles();
     profSel.innerHTML =
@@ -3963,5 +4184,14 @@ jQuery(async () => {
       },
       { passive: true }
     );
+  }
+
+  if (!window.__fsbBgmUnlockBound) {
+    window.__fsbBgmUnlockBound = true;
+    const unlockBgm = () => {
+      if ((getSettings().bgmMode || "off") !== "off") updateAmbientBgm();
+      document.removeEventListener("pointerdown", unlockBgm);
+    };
+    document.addEventListener("pointerdown", unlockBgm, { passive: true });
   }
 });
