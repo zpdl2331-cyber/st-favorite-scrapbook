@@ -1248,12 +1248,15 @@ function syncTurnCounter() {
   if (entry.lastChatFile !== chatId) {
     entry.lastChatFile = chatId;
     entry.lastChatLen = curLen;
-    if (entry.totalTurnsSeen === 0 && curLen > 0) entry.totalTurnsSeen = curLen;
+    if (entry.totalTurnsSeen < curLen) entry.totalTurnsSeen = curLen;
   } else if (curLen > entry.lastChatLen) {
     entry.totalTurnsSeen += curLen - entry.lastChatLen;
     entry.lastChatLen = curLen;
   } else if (curLen < entry.lastChatLen) {
     entry.lastChatLen = curLen;
+  }
+  if (entry.totalTurnsSeen < curLen) {
+    entry.totalTurnsSeen = curLen;
   }
   saveStore(store);
 }
