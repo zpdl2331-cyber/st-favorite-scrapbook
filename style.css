@@ -1518,6 +1518,21 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   text-align: left;
   max-height: 78dvh;
 }
+.fsb_ctx_popup.is-fullscreen {
+  position: fixed;
+  inset: 2vh 2vw;
+  z-index: 2147483000;
+  max-height: 96dvh;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--SmartThemeBlurTintColor, #1c1922);
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+}
+.fsb_ctx_popup.is-fullscreen .fsb_ctx_list {
+  flex: 1 1 auto;
+  max-height: none;
+}
 .fsb_ctx_popup .menu_button {
   width: auto !important;
   min-width: fit-content !important;

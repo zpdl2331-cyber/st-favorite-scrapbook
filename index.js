@@ -2330,6 +2330,7 @@ function stripInfoBlocks(text) {
   out = out.replace(/(?:^|\n)\s*[❖◈◆■▶]\s*(?:I\s*N\s*N\s*E\s*R|S\s*C\s*E\s*N\s*E|S\s*T\s*A\s*T\s*U\s*S|I\s*N\s*F\s*O|내면|속마음|상태|정보)[\s\S]*$/i, "");
   out = out.replace(/(?:^|\n)\[(?:Status|Info|Stats|System|Inner|Scene|상태창|정보)[^\]]*\][\s\S]*$/i, "");
   out = out.replace(/(?:^|\n)\s*(?:📅\s*)?Date\s*:\s*[^\n]*(?:\n\s*(?:Time|Season|Weather|Temperature|Location|Action|[^\n]*Outfit|Inner\s*Thought|Mood|Affection)\s*:[^\n]*){2,}[\s\S]*$/i, "");
+  out = out.replace(/(?:\n\s*[-*_]{3,}\s*)+$/g, "");
   return out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -3104,6 +3105,7 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
   let currentItems = [];
   let isDarkPaper = localStorage.getItem("fsb_ctx_dark_v1") === "1";
   let showTranslated = true;
+  let isCtxFullscreen = false;
 
   const renderLoading = (msg) => {
     box.innerHTML = `
@@ -3182,6 +3184,7 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
               : ""
           }
           <button type="button" class="fsb_chip" id="fsb_ctx_paper_btn" title="소설 뷰어 바탕색 전환">${isDarkPaper ? "🌙 다크" : "☀️ 종이"}</button>
+          <button type="button" class="fsb_chip ${isCtxFullscreen ? "active" : ""}" id="fsb_ctx_fs_btn" title="크게 보기 / 작게 보기">${isCtxFullscreen ? "🗗 작게" : "⛶ 크게"}</button>
         </div>
       </div>
       <div class="fsb_ctx_list ${isDarkPaper ? "is-dark" : ""}" id="fsb_ctx_list">
@@ -3247,6 +3250,16 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
       langBtn.onclick = () => {
         playSfx("blip");
         showTranslated = !showTranslated;
+        renderViewer(fromSnapshot);
+      };
+    }
+
+    const fsBtn = box.querySelector("#fsb_ctx_fs_btn");
+    if (fsBtn) {
+      fsBtn.onclick = () => {
+        playSfx("blip");
+        isCtxFullscreen = !isCtxFullscreen;
+        box.classList.toggle("is-fullscreen", isCtxFullscreen);
         renderViewer(fromSnapshot);
       };
     }
@@ -3376,10 +3389,17 @@ async function openScrapbookModal(initialTab = "cards") {
     const talkHistory = entry.talkHistory || [];
 
     const allTags = new Set(["전체"]);
+    if (scraps.some((sc) => sc.contextSnapshot?.items?.length)) {
+      allTags.add("📖📌 소장 회상");
+    }
     scraps.forEach((sc) => (sc.tags || []).forEach((t) => allTags.add(t)));
 
     const filtered = scraps.filter((sc) => {
-      if (activeTag !== "전체" && !(sc.tags || []).includes(activeTag)) return false;
+      if (activeTag === "📖📌 소장 회상") {
+        if (!sc.contextSnapshot?.items?.length) return false;
+      } else if (activeTag !== "전체" && !(sc.tags || []).includes(activeTag)) {
+        return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         const hay = `${sc.originalText || ""} ${sc.translatedText || ""} ${sc.memo || ""} ${(sc.tags || []).join(" ")}`.toLowerCase();
