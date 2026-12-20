@@ -3367,6 +3367,7 @@ async function openScrapbookModal(initialTab = "cards") {
   let activeTab = initialTab === "diary" || initialTab === "custom" ? initialTab : "cards"; // cards | diary | custom
   let diarySubTab = "diary"; // diary | pov | timeline
   let timelineOnlySnap = false;
+  let highlightScrapId = "";
   const expandedCards = new Set();
   let activeTag = "전체";
   let searchQuery = "";
@@ -3703,6 +3704,7 @@ async function openScrapbookModal(initialTab = "cards") {
     const povOnly = diaries.filter((d) => d.kind === "pov");
     const timeline = [
       ...(entry.scraps || []).map((s) => ({
+        tlId: `tl_sc_${s.id}`,
         ts: s.createdAt,
         label: s.contextSnapshot?.items?.length ? "📖📌 회상 · 명장면" : "💌 명장면",
         text: s.translatedText || s.originalText || "",
@@ -3710,6 +3712,7 @@ async function openScrapbookModal(initialTab = "cards") {
         hasSnap: Boolean(s.contextSnapshot?.items?.length),
       })),
       ...diaries.map((d) => ({
+        tlId: `tl_dr_${d.id}`,
         ts: d.createdAt,
         label: d.kind === "letter" ? "💌 기념 편지" : d.kind === "pov" ? "🪞 내면 독백" : "📖 비밀 일기",
         text: `${d.title}: ${d.content}`,
@@ -3855,16 +3858,22 @@ async function openScrapbookModal(initialTab = "cards") {
                                           dOpen
                                             ? `<div class="fsb-tl-day-body">
                                                 ${dObj.items
-                                                  .map(
-                                                    (tl) => `
+                                                  .map((tl) => {
+                                                    const isLongTl = tl.text.length > 160;
+                                                    const isExpTl = expandedCards.has(tl.tlId);
+                                                    const shownTl = isLongTl && !isExpTl ? `${tl.text.slice(0, 160)}…` : tl.text;
+                                                    return `
                                                       <div class="fsb-timeline-item">
                                                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                                                           <span style="font-size:0.78em;opacity:0.78;"><b>${escapeHtml(tl.label)}</b></span>
-                                                          ${tl.scrapId ? `<button type="button" class="menu_button fsb_mini_btn fsb_tl_ctx" data-scid="${escapeHtml(tl.scrapId)}" title="소설 회상 뷰어 열기">${tl.hasSnap ? "📖📌" : "📖"}</button>` : ""}
+                                                          <div style="display:flex;gap:4px;align-items:center;">
+                                                            ${tl.scrapId ? `<button type="button" class="menu_button fsb_mini_btn fsb_tl_jump" data-scid="${escapeHtml(tl.scrapId)}" title="스크랩북 카드로 이동">📸</button>` : ""}
+                                                            ${tl.scrapId ? `<button type="button" class="menu_button fsb_mini_btn fsb_tl_ctx" data-scid="${escapeHtml(tl.scrapId)}" title="소설 회상 뷰어 열기">${tl.hasSnap ? "📖📌" : "📖"}</button>` : ""}
+                                                          </div>
                                                         </div>
-                                                        <div style="white-space:pre-wrap;word-break:break-word;font-size:0.9em;">${escapeHtml(tl.text.length > 160 ? tl.text.slice(0, 160) + "…" : tl.text)}</div>
-                                                      </div>`
-                                                  )
+                                                        <div class="${isLongTl ? "fsb_tl_text_toggle" : ""}" data-tlid="${escapeHtml(tl.tlId)}" style="white-space:pre-wrap;word-break:break-word;font-size:0.9em;${isLongTl ? "cursor:pointer;" : ""}">${escapeHtml(shownTl)}${isLongTl ? ` <span class="fsb_hint">${isExpTl ? "[접기 ▲]" : "[전체 보기 ▼]"}</span>` : ""}</div>
+                                                      </div>`;
+                                                  })
                                                   .join("")}
                                               </div>`
                                             : ""
@@ -3921,6 +3930,25 @@ async function openScrapbookModal(initialTab = "cards") {
       btn.onclick = () => {
         playSfx("blip");
         timelineOnlySnap = btn.getAttribute("data-tl-filter") === "snap";
+        renderModal();
+      };
+    });
+    body.querySelectorAll(".fsb_tl_text_toggle").forEach((el) => {
+      el.onclick = () => {
+        playSfx("flip");
+        const id = el.getAttribute("data-tlid");
+        if (expandedCards.has(id)) expandedCards.delete(id);
+        else expandedCards.add(id);
+        renderModal();
+      };
+    });
+    body.querySelectorAll(".fsb_tl_jump").forEach((btn) => {
+      btn.onclick = () => {
+        playSfx("flip");
+        highlightScrapId = btn.getAttribute("data-scid") || "";
+        activeTab = "cards";
+        activeTag = "전체";
+        searchQuery = "";
         renderModal();
       };
     });
@@ -4043,6 +4071,12 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   function renderCardsTab(body, entry, displayName, visualUrl, scraps, allTags, filtered) {
+    if (highlightScrapId) {
+      const targetIdx = filtered.findIndex((x) => x.id === highlightScrapId);
+      if (targetIdx >= cardsVisibleLimit) {
+        cardsVisibleLimit = targetIdx + 10;
+      }
+    }
     body.innerHTML = `
       <div class="fsb_filter_bar" style="margin-bottom:10px;">
         <div class="fsb_tag_chips">
@@ -4066,7 +4100,7 @@ async function openScrapbookModal(initialTab = "cards") {
                   const secondaryText = sc.translatedText && sc.originalText ? String(sc.originalText).trim() : "";
                   const isLong = primaryText.length > 42 || primaryText.includes("\n") || Boolean(secondaryText);
                   return `
-                  <div class="fsb_scrap_row ${isExp ? "expanded" : ""}" data-id="${escapeHtml(sc.id)}">
+                  <div class="fsb_scrap_row ${isExp ? "expanded" : ""} ${sc.id === highlightScrapId ? "is-highlight" : ""}" data-id="${escapeHtml(sc.id)}">
                     <div class="fsb_scrap_row_head">
                       <div class="fsb_scrap_row_meta">
                         ${(sc.tags || []).map((t) => `<span class="fsb_card_tag">${escapeHtml(t)}</span>`).join("")}
@@ -4096,6 +4130,16 @@ async function openScrapbookModal(initialTab = "cards") {
             }`
       }
     `;
+
+    if (highlightScrapId) {
+      const targetRow = body.querySelector(`.fsb_scrap_row[data-id="${CSS.escape(highlightScrapId)}"]`);
+      highlightScrapId = "";
+      if (targetRow) {
+        setTimeout(() => {
+          targetRow.scrollIntoView({ block: "center", behavior: "smooth" });
+        }, 40);
+      }
+    }
 
     const moreBtn = body.querySelector("#fsb_cards_more");
     if (moreBtn) {

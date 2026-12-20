@@ -1,4 +1,4 @@
-/* 🕹️ 픽셀 추억 보관함 스타일 */
+/* 💌 정실노트 (Favorite Note) 스타일 */
 .fsb-settings .fsb-setting-row {
   margin-bottom: 8px;
 }
@@ -297,147 +297,6 @@
   border-radius: 0 8px 8px 0;
   font-size: 0.88em;
 }
-.fsb-item-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-.fsb-item-card.equipped {
-  border-color: rgba(255, 155, 197, 0.75);
-  background: rgba(255, 140, 185, 0.12);
-}
-
-/* 3D 타로카드 플립 */
-.fsb_tarot_grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  perspective: 900px;
-  margin: 6px 0;
-}
-.fsb_tarot_card {
-  position: relative;
-  height: 156px;
-  cursor: pointer;
-  transform-style: preserve-3d;
-  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.fsb_tarot_card:hover:not(.flipped) {
-  transform: translateY(-4px);
-}
-.fsb_tarot_card.flipped {
-  transform: rotateY(180deg);
-}
-.fsb_tarot_face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 10px;
-  text-align: center;
-  box-sizing: border-box;
-}
-.fsb_tarot_back {
-  background: linear-gradient(135deg, #2b1f42, #1a132b);
-  border: 2px solid #ffb3d4;
-  box-shadow: inset 0 0 0 4px rgba(255, 179, 212, 0.16), 0 4px 0 rgba(0, 0, 0, 0.35);
-  color: #ffd9ea;
-  font-size: 1.5em;
-}
-.fsb_tarot_front {
-  transform: rotateY(180deg);
-  background: linear-gradient(160deg, #392754, #201733);
-  border: 2px solid #ffd580;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
-  color: #fff6e5;
-  gap: 4px;
-}
-
-/* 미니게임 카드 짝맞추기 */
-.fsb_mem_grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.fsb_mem_card {
-  height: 58px;
-  border-radius: 8px;
-  border: 2px solid rgba(255, 175, 210, 0.45);
-  background: rgba(34, 24, 50, 0.88);
-  color: #fff;
-  font-size: 1.35em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  user-select: none;
-  transition: transform 0.12s ease, background 0.15s ease;
-}
-.fsb_mem_card.open {
-  background: rgba(255, 140, 185, 0.25);
-  border-color: #ffb8d6;
-}
-.fsb_mem_card.matched {
-  background: rgba(120, 220, 160, 0.22);
-  border-color: #7ee8a8;
-  cursor: default;
-}
-
-/* 업적 뱃지 */
-.fsb_ach_grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 8px;
-}
-.fsb_ach_card {
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  opacity: 0.55;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 0.85em;
-}
-.fsb_ach_card.unlocked {
-  opacity: 1;
-  background: rgba(255, 200, 110, 0.1);
-  border-color: rgba(255, 200, 110, 0.6);
-}
-
-/* 생성 중 상태 배지 */
-#fsb_gen_badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 4px auto 6px auto;
-  padding: 6px 14px;
-  max-width: calc(100% - 20px);
-  border-radius: 8px;
-  background: rgba(34, 24, 42, 0.86);
-  border: 2px solid rgba(255, 165, 200, 0.55);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
-  color: #ffe2ef;
-  font-size: 0.84em;
-  font-weight: 600;
-  animation: fsbPulse 1.6s ease-in-out infinite;
-}
-@keyframes fsbPulse {
-  0%, 100% { opacity: 0.82; transform: translateY(0px); }
-  50% { opacity: 1; transform: translateY(-1px); }
-}
-
 /* 메인 팝업 & 전체화면 */
 .fsb_modal {
   display: flex;
@@ -691,39 +550,8 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   border: 2px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.18));
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
 }
-.fsb_photocard.fsb_theme_retro {
-  background: #221a35;
-  border: 2px solid #ff9bc5;
-  color: #f9f4fb;
-  border-radius: 6px;
-  box-shadow: 4px 4px 0 #0a0712;
-}
-.fsb_photocard.fsb_theme_retro .fsb_card_body {
-  background: rgba(12, 8, 22, 0.55);
-  border-left-color: #ff7fb2;
-}
-.fsb_photocard.fsb_theme_velvet {
-  background: #221d28;
-  border: 2px solid #b8849a;
-  color: #f3eef2;
-}
-.fsb_photocard.fsb_theme_cream {
-  background: #fffcf8;
-  border: 2px solid #d8c6b8;
-  color: #352b27;
-}
-.fsb_photocard.fsb_theme_cream .fsb_card_body {
-  background: #f5efe8;
-  color: #352b27;
-  border-left-color: #c86d8e;
-}
-.fsb_photocard.fsb_theme_cream .fsb_card_memo {
-  background: #f8edf1;
-  color: #7a4458;
-}
-.fsb_photocard.fsb_theme_cream .fsb_card_tag {
-  background: #f1dce4;
-  color: #6b384b;
+.fsb_scrap_row.is-highlight {
+  box-shadow: 0 0 0 2px var(--fsb-accent, #ff7fb2), 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 .fsb_card_top {
   display: flex;
