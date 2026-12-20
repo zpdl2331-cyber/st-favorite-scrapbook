@@ -2141,7 +2141,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
   const job = { cancelled: false, startedAt: Date.now() };
   povInFlightMap.set(jobKey, job);
   if (iconEl) iconEl.textContent = "⏳";
-  toastr?.info?.(`🪞 ${displayName}의 내면 독백을 뒤에서 작성 중이에요! (다시 누르면 취소)`);
+  toastr?.info?.(`🪞 ${displayName}의 내면 독백을 뒤에서 작성 중이에요! (거울 아이콘을 다시 누르면 취소)`);
 
   try {
     const text = await generatePovMirror(charKey, mesid);
