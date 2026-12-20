@@ -1053,7 +1053,7 @@ async function rerollLastMiniTalk(charKey, btnEl, onDone) {
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
   const hist = entry.talkHistory || [];
-  if (hist.length < 2 || hist[hist.length - 1]?.role !== "char") return;
+  if (hist.length < 2 || hist[hist.length - 1]?.role === "user") return;
   let lastUserIdx = -1;
   for (let i = hist.length - 2; i >= 0; i--) {
     if (hist[i]?.role === "user") {
@@ -1079,7 +1079,7 @@ async function rerollLastMiniTalk(charKey, btnEl, onDone) {
       const st2 = loadStore();
       const en2 = getCharEntry(st2, charKey);
       if (en2.talkHistory?.length) {
-        en2.talkHistory[en2.talkHistory.length - 1] = { role: "char", text: reply, ts: Date.now() };
+        en2.talkHistory[en2.talkHistory.length - 1] = { role: "assistant", text: reply, ts: Date.now() };
         saveStore(st2);
       }
       playSfx("flip");
@@ -1987,7 +1987,7 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     <div class="fsb_mini_talk_head">
       <span>💬 미니토크 ${history.length > 0 ? `(${history.length})` : ""}</span>
       <div style="display:flex;align-items:center;gap:4px;">
-        ${history.length >= 2 && history[history.length - 1]?.role === "char" ? `<button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_reroll" title="마지막 대답 리롤">🔄</button>` : ""}
+        ${history.length >= 2 && history[history.length - 1]?.role !== "user" ? `<button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_reroll" title="마지막 대답 리롤">🔄</button>` : ""}
         ${history.length > 0 ? `<button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
         <button type="button" class="fsb-w-icon-btn" id="fsb_w_talk_close" title="미니토크 닫기">✕</button>
       </div>
@@ -3767,7 +3767,7 @@ async function openScrapbookModal(initialTab = "cards") {
               <div class="fsb_talk_input_row">
                 <input id="fsb_talk_input" class="text_pole" type="text" placeholder="여기서 바로 말 걸기 (본편 반영 X)" style="flex:1;" />
                 <button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_send">전송</button>
-                ${talkHistory.length >= 2 && talkHistory[talkHistory.length - 1]?.role === "char" ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_reroll" title="마지막 대답 리롤">🔄</button>` : ""}
+                ${talkHistory.length >= 2 && talkHistory[talkHistory.length - 1]?.role !== "user" ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_reroll" title="마지막 대답 리롤">🔄</button>` : ""}
                 ${talkHistory.length > 0 ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_talk_clear" title="미니토크 기록 비우기">🧹</button>` : ""}
               </div>`
             : ""
