@@ -2200,6 +2200,8 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
       .map((t) => t.trim())
       .filter(Boolean)
       .map((t) => (t.startsWith("#") ? t : `#${t}`));
+    const msg = chat?.[mesid];
+    const detectedTs = parseMessageSendDate(msg);
     const st = loadStore();
     const en = getCharEntry(st, charKey);
     en.diaries.unshift({
@@ -2210,7 +2212,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
       tags: tagsVal,
       content: generatedText,
       turn: en.totalTurnsSeen,
-      createdAt: Date.now(),
+      createdAt: detectedTs || Date.now(),
     });
     saveStore(st);
     playSfx("save");
@@ -2300,6 +2302,68 @@ function stripInfoBlocks(text) {
   return out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+function parseMessageSendDate(msg) {
+  const raw = msg?.send_date;
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    const ts = raw < 1e12 ? raw * 1000 : raw;
+    return ts > 946684800000 ? ts : null;
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (/^\d{10,13}$/.test(s)) {
+    const num = Number(s);
+    const ts = num < 1e12 ? num * 1000 : num;
+    return ts > 946684800000 ? ts : null;
+  }
+  // 한국어 SillyTavern 포맷: "2026년 7월 4일 오전 1:31"
+  const ko = s.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*(오전|오후)?\s*(\d{1,2}):(\d{2}))?/);
+  if (ko) {
+    const y = Number(ko[1]);
+    const m = Number(ko[2]) - 1;
+    const d = Number(ko[3]);
+    let hh = ko[5] ? Number(ko[5]) : 12;
+    const mm = ko[6] ? Number(ko[6]) : 0;
+    if (ko[4] === "오후" && hh < 12) hh += 12;
+    if (ko[4] === "오전" && hh === 12) hh = 0;
+    const dt = new Date(y, m, d, hh, mm, 0);
+    if (!Number.isNaN(dt.getTime())) return dt.getTime();
+  }
+  // SillyTavern JSONL 포맷: "2026-7-4 @01h 31m 00s 000ms"
+  const stFmt = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})\s*@\s*(\d{1,2})h\s*(\d{1,2})m(?:\s*(\d{1,2})s)?/);
+  if (stFmt) {
+    const dt = new Date(
+      Number(stFmt[1]),
+      Number(stFmt[2]) - 1,
+      Number(stFmt[3]),
+      Number(stFmt[4]),
+      Number(stFmt[5]),
+      Number(stFmt[6] || 0),
+    );
+    if (!Number.isNaN(dt.getTime())) return dt.getTime();
+  }
+  // 일반 Date.parse (예: "July 4, 2026 1:31 AM", ISO 등)
+  const parsed = Date.parse(s);
+  if (!Number.isNaN(parsed) && parsed > 946684800000) return parsed;
+  return null;
+}
+
+function toDateInputValue(ts) {
+  const dt = new Date(ts || Date.now());
+  if (Number.isNaN(dt.getTime())) return "";
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function fromDateInputValue(str, fallbackTs) {
+  const m = String(str || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return fallbackTs || Date.now();
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  return Number.isNaN(dt.getTime()) ? fallbackTs || Date.now() : dt.getTime();
+}
+
 async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   const charKey = getCurrentCharKey();
   if (!charKey || !chat[mesid]) {
@@ -2344,6 +2408,8 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   const entry = getCharEntry(store, charKey);
   const displayName = getDisplayName(entry);
   const selectedTags = new Set(["#명대사"]);
+  const detectedMsgTs = parseMessageSendDate(msg);
+  const defaultDateVal = toDateInputValue(detectedMsgTs || Date.now());
 
   const wrap = document.createElement("div");
   wrap.className = "fsb_save_popup";
@@ -2384,6 +2450,10 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     <div class="fsb_field">
       <label for="fsb_save_memo">그날의 메모 (선택)</label>
       <input id="fsb_save_memo" class="text_pole" type="text" placeholder="예: 이 대사 보자마자 저장 눌렀다" />
+    </div>
+    <div class="fsb_field">
+      <label for="fsb_save_date">대화 날짜 ${detectedMsgTs ? "<span class=\"fsb_hint\">(실제 대화 날짜 자동 인식됨)</span>" : "<span class=\"fsb_hint\" style=\"color:#d9534f;\">⚠️ 날짜 정보 없음 — 직접 수정 가능</span>"}</label>
+      <input id="fsb_save_date" class="text_pole" type="date" value="${escapeHtml(defaultDateVal)}" />
     </div>
   `;
 
@@ -2555,11 +2625,12 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     });
   }
 
+  const finalCreatedAt = fromDateInputValue(wrap.querySelector("#fsb_save_date")?.value, detectedMsgTs || Date.now());
   const latestStore = loadStore();
   const latestEntry = getCharEntry(latestStore, charKey);
   latestEntry.scraps.unshift({
     id: `sc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    createdAt: Date.now(),
+    createdAt: finalCreatedAt,
     isUser: Boolean(msg.is_user),
     originalText: finalOrig,
     translatedText: finalTrans,
@@ -2571,7 +2642,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   playSfx("save");
   injectMessageButtons();
   renderMemoryWidget();
-  toastr?.success?.(`${displayName} 스크랩북에 저장했어요!`);
+  toastr?.success?.(`${displayName} 스크랩북에 저장했어요! (${formatDate(finalCreatedAt)} 기록)`);
 }
 
 /* ==================== 사진 크게 보기 라이트박스 ==================== */
@@ -3254,6 +3325,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
       `;
     } else {
+      timeline.sort((a, b) => (b.ts || 0) - (a.ts || 0));
       // 월별 -> 일별 2단 그룹핑 (가장 최신 월·일만 기본 펼침)
       const monthMap = new Map();
       for (const tl of timeline) {
@@ -3603,6 +3675,10 @@ async function openScrapbookModal(initialTab = "cards") {
             <label for="fsb_edit_memo">그날의 메모</label>
             <input id="fsb_edit_memo" class="text_pole" type="text" value="${escapeHtml(sc.memo || "")}" placeholder="메모를 남겨보세요" />
           </div>
+          <div class="fsb_field">
+            <label for="fsb_edit_date">대화 날짜</label>
+            <input id="fsb_edit_date" class="text_pole" type="date" value="${escapeHtml(toDateInputValue(sc.createdAt))}" />
+          </div>
         `;
         editBox.querySelectorAll("#fsb_edit_tag_chips .fsb_chip").forEach((chip) => {
           chip.onclick = () => {
@@ -3636,6 +3712,7 @@ async function openScrapbookModal(initialTab = "cards") {
         if (targetSc) {
           targetSc.tags = Array.from(curTags);
           targetSc.memo = editBox.querySelector("#fsb_edit_memo").value.trim();
+          targetSc.createdAt = fromDateInputValue(editBox.querySelector("#fsb_edit_date")?.value, targetSc.createdAt);
           saveStore(st);
           playSfx("save");
           toastr?.success?.("수정했어요!");
