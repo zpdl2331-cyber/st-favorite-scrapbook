@@ -3475,9 +3475,9 @@ async function openContextViewerPopup(charKey, sc, onUpdated) {
     }
 
     setTimeout(() => {
-      const targetEl = box.querySelector(".fsb_ctx_turn.is-target");
-      targetEl?.scrollIntoView({ block: "center", behavior: "auto" });
-    }, 30);
+      const listEl = box.querySelector("#fsb_ctx_list");
+      if (listEl) listEl.scrollTop = 0;
+    }, 20);
   };
 
   if (sc.contextSnapshot?.items?.length) {
@@ -3529,7 +3529,7 @@ async function openScrapbookModal(initialTab = "cards") {
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
   let activeTab = ["diary", "timeline", "custom"].includes(initialTab) ? initialTab : "cards"; // cards | diary | timeline | custom
   let diarySubTab = "diary"; // diary | pov
-  let timelineOnlySnap = false;
+  let timelineScrollTop = 0;
   let highlightScrapId = "";
   const expandedCards = new Set();
   let activeTag = "전체";
@@ -3846,6 +3846,7 @@ async function openScrapbookModal(initialTab = "cards") {
     modal.querySelectorAll(".fsb_tab_btn").forEach((btn) => {
       btn.onclick = () => {
         playSfx("flip");
+        if (activeTab === "timeline") timelineScrollTop = modal.scrollTop;
         activeTab = btn.getAttribute("data-tab");
         renderModal();
       };
@@ -3864,16 +3865,16 @@ async function openScrapbookModal(initialTab = "cards") {
 
   function renderDiaryTab(body, entry, displayName, isTimelineOnly = false) {
     const diaries = entry.diaries || [];
-    const diaryOnly = diaries.filter((d) => d.kind !== "pov");
+    const diaryOnly = diaries.filter((d) => d.kind !== "pov" && d.kind !== "letter");
+    const letterOnly = diaries.filter((d) => d.kind === "letter");
     const povOnly = diaries.filter((d) => d.kind === "pov");
     const timeline = [
       ...(entry.scraps || []).map((s) => ({
         tlId: `tl_sc_${s.id}`,
         ts: s.createdAt,
-        label: s.contextSnapshot?.items?.length ? "📖📌 회상 · 명장면" : "💌 명장면",
+        label: s.contextSnapshot?.items?.length ? "💌 명장면 📌" : "💌 명장면",
         text: s.translatedText || s.originalText || "",
         scrapId: s.id,
-        hasSnap: Boolean(s.contextSnapshot?.items?.length),
       })),
       ...diaries.map((d) => ({
         tlId: `tl_dr_${d.id}`,
@@ -3916,18 +3917,36 @@ async function openScrapbookModal(initialTab = "cards") {
         <div class="fsb_section_box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div>
-              <b>📖 ${escapeHtml(displayName)}의 비밀 일기 &amp; 편지</b>
+              <b>📖 ${escapeHtml(displayName)}의 비밀 일기</b>
               ${entry.relationSummary ? `<div class="fsb_hint" style="margin-top:2px;">현재 관계: <b>${escapeHtml(entry.relationSummary)}</b></div>` : ""}
             </div>
             <div class="fsb_btn_row">
               <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_diary">📖 오늘의 일기 열기</button>
-              <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_letter">💌 기념 편지 받기</button>
             </div>
           </div>
           ${
             diaryOnly.length === 0
-              ? `<div class="fsb_hint">RP를 나누다 오늘의 일기나 기념 편지를 열어보세요. 쌓인 추억에 따라 말투가 깊어집니다!</div>`
+              ? `<div class="fsb_hint">RP를 나누다 오늘의 일기를 열어보세요. 캐릭터 혼자 조용히 적어 둔 속마음을 볼 수 있어요!</div>`
               : diaryOnly.map(renderEntryCard).join("")
+          }
+        </div>
+      `;
+    } else if (!isTimelineOnly && diarySubTab === "letter") {
+      subBodyHtml = `
+        <div class="fsb_section_box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <b>💌 ${escapeHtml(displayName)}에게서 온 편지</b>
+              ${entry.relationSummary ? `<div class="fsb_hint" style="margin-top:2px;">현재 관계: <b>${escapeHtml(entry.relationSummary)}</b></div>` : ""}
+            </div>
+            <div class="fsb_btn_row">
+              <button type="button" class="menu_button fsb_mini_btn" id="fsb_d_gen_letter">💌 기념 편지 받기</button>
+            </div>
+          </div>
+          ${
+            letterOnly.length === 0
+              ? `<div class="fsb_hint">아직 받은 편지가 없어요. 버튼을 눌러 캐릭터의 진심이 담긴 편지를 받아보세요!</div>`
+              : letterOnly.map(renderEntryCard).join("")
           }
         </div>
       `;
@@ -3946,12 +3965,10 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
       `;
     } else {
-      const hasAnySnap = timeline.some((t) => t.hasSnap);
-      const visibleTimeline = timelineOnlySnap && hasAnySnap ? timeline.filter((t) => t.hasSnap) : timeline;
-      visibleTimeline.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      timeline.sort((a, b) => (b.ts || 0) - (a.ts || 0));
       // 월별 -> 일별 2단 그룹핑 (가장 최신 월·일만 기본 펼침)
       const monthMap = new Map();
-      for (const tl of visibleTimeline) {
+      for (const tl of timeline) {
         const dt = new Date(tl.ts || Date.now());
         const y = dt.getFullYear();
         const m = dt.getMonth() + 1;
@@ -3969,7 +3986,7 @@ async function openScrapbookModal(initialTab = "cards") {
         mObj.days.get(dKey).items.push(tl);
       }
 
-      if (timelineInitKey !== selectedKey && visibleTimeline.length > 0) {
+      if (timelineInitKey !== selectedKey && timeline.length > 0) {
         timelineInitKey = selectedKey;
         openTimelineMonths.clear();
         openTimelineDays.clear();
@@ -3983,19 +4000,9 @@ async function openScrapbookModal(initialTab = "cards") {
 
       subBodyHtml = `
         <div class="fsb_section_box">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <b>🎬 우리의 여정 연대기 (${visibleTimeline.length})</b>
-            ${
-              hasAnySnap
-                ? `<div style="display:flex;gap:5px;">
-                    <button type="button" class="fsb_chip ${!timelineOnlySnap ? "active" : ""}" data-tl-filter="all">전체</button>
-                    <button type="button" class="fsb_chip ${timelineOnlySnap ? "active" : ""}" data-tl-filter="snap">📖📌 소장 회상만</button>
-                  </div>`
-                : ""
-            }
-          </div>
+          <b>🎬 우리의 여정 연대기 (${timeline.length})</b>
           ${
-            visibleTimeline.length === 0
+            timeline.length === 0
               ? `<div class="fsb_hint">아직 기록된 여정이 없습니다.</div>`
               : Array.from(monthMap.values())
                   .map((mObj) => {
@@ -4030,10 +4037,7 @@ async function openScrapbookModal(initialTab = "cards") {
                                                       <div class="fsb-timeline-item">
                                                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                                                           <span style="font-size:0.78em;opacity:0.78;"><b>${escapeHtml(tl.label)}</b></span>
-                                                          <div style="display:flex;gap:4px;align-items:center;">
-                                                            ${tl.scrapId ? `<button type="button" class="menu_button fsb_mini_btn fsb_tl_jump" data-scid="${escapeHtml(tl.scrapId)}" title="스크랩북 카드로 이동">📸</button>` : ""}
-                                                            ${tl.scrapId ? `<button type="button" class="menu_button fsb_mini_btn fsb_tl_ctx" data-scid="${escapeHtml(tl.scrapId)}" title="소설 회상 뷰어 열기">${tl.hasSnap ? "📖📌" : "📖"}</button>` : ""}
-                                                          </div>
+                                                          ${tl.scrapId ? `<button type="button" class="menu_button fsb_mini_btn fsb_tl_jump" data-scid="${escapeHtml(tl.scrapId)}" title="스크랩 카드로 이동">↗️</button>` : ""}
                                                         </div>
                                                         <div class="${isLongTl ? "fsb_tl_text_toggle" : ""}" data-tlid="${escapeHtml(tl.tlId)}" style="white-space:pre-wrap;word-break:break-word;font-size:0.9em;${isLongTl ? "cursor:pointer;" : ""}">${escapeHtml(shownTl)}${isLongTl ? ` <span class="fsb_hint">${isExpTl ? "[접기 ▲]" : "[전체 보기 ▼]"}</span>` : ""}</div>
                                                       </div>`;
@@ -4060,11 +4064,18 @@ async function openScrapbookModal(initialTab = "cards") {
       ? subBodyHtml
       : `
       <div class="fsb_subtabs" style="margin-bottom:10px;">
-        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "diary" ? "active" : ""}" data-dsub="diary">📖 일기·편지 (${diaryOnly.length})</button>
-        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "pov" ? "active" : ""}" data-dsub="pov">🪞 내면 독백 (${povOnly.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "diary" ? "active" : ""}" data-dsub="diary">📖 일기 (${diaryOnly.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "letter" ? "active" : ""}" data-dsub="letter">💌 편지 (${letterOnly.length})</button>
+        <button type="button" class="menu_button fsb_mini_btn ${diarySubTab === "pov" ? "active" : ""}" data-dsub="pov">🪞 독백 (${povOnly.length})</button>
       </div>
       ${subBodyHtml}
     `;
+
+    if (isTimelineOnly && timelineScrollTop > 0) {
+      setTimeout(() => {
+        modal.scrollTop = timelineScrollTop;
+      }, 10);
+    }
 
     body.querySelectorAll("[data-dsub]").forEach((btn) => {
       btn.onclick = () => {
@@ -4091,13 +4102,6 @@ async function openScrapbookModal(initialTab = "cards") {
         renderModal();
       };
     });
-    body.querySelectorAll("[data-tl-filter]").forEach((btn) => {
-      btn.onclick = () => {
-        playSfx("blip");
-        timelineOnlySnap = btn.getAttribute("data-tl-filter") === "snap";
-        renderModal();
-      };
-    });
     body.querySelectorAll(".fsb_tl_text_toggle").forEach((el) => {
       el.onclick = () => {
         playSfx("flip");
@@ -4110,22 +4114,12 @@ async function openScrapbookModal(initialTab = "cards") {
     body.querySelectorAll(".fsb_tl_jump").forEach((btn) => {
       btn.onclick = () => {
         playSfx("flip");
+        timelineScrollTop = modal.scrollTop;
         highlightScrapId = btn.getAttribute("data-scid") || "";
         activeTab = "cards";
         activeTag = "전체";
         searchQuery = "";
         renderModal();
-      };
-    });
-    body.querySelectorAll(".fsb_tl_ctx").forEach((btn) => {
-      btn.onclick = () => {
-        const scId = btn.getAttribute("data-scid");
-        const st = loadStore();
-        const en = getCharEntry(st, selectedKey);
-        const targetSc = (en.scraps || []).find((x) => x.id === scId);
-        if (targetSc) {
-          openContextViewerPopup(selectedKey, targetSc, () => renderModal());
-        }
       };
     });
 
