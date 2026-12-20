@@ -435,6 +435,7 @@ async function addGalleryPhoto(charKey, dataUrl) {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error("사진 저장 실패"));
   });
+  toastr?.info?.("서버 사진 저장이 지원되지 않아 이 기기에만 저장했어요. (다른 기기로 옮길 땐 설정의 📤 백업 / 📥 복원 이용)", "기기 저장 안내");
   return item;
 }
 
