@@ -615,23 +615,6 @@ function getMoodEmoji(mood) {
   return "💌";
 }
 
-async function fileToCleanDataUrl(file) {
-  const url = URL.createObjectURL(file);
-  const img = await loadImgFromSrc(url);
-  URL.revokeObjectURL(url);
-  if (!img) throw new Error("이미지를 불러오지 못했습니다.");
-  const maxSide = 480;
-  const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-  const w = Math.max(1, Math.round(img.width * scale));
-  const h = Math.max(1, Math.round(img.height * scale));
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext("2d");
-  ctx.drawImage(img, 0, 0, w, h);
-  return c.toDataURL("image/jpeg", 0.86);
-}
-
 async function cropImageFileWithModal(file) {
   const url = URL.createObjectURL(file);
   const img = await loadImgFromSrc(url);
@@ -1883,7 +1866,7 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
     saveStore(st);
     waitSavedKeys.add(k);
     playSfx("save");
-    toastr?.success?.(`${displayName}의 ${waitTab === "dialogue" ? "명대사" : "명서술"}를 보관함에 담았어요!`);
+    toastr?.success?.(`${displayName}의 ${waitTab === "dialogue" ? "명대사" : "명서술"}를 노트에 담았어요!`);
     renderMemoryWidget();
     injectMessageButtons();
   };
@@ -2272,7 +2255,7 @@ function injectMessageButtons() {
       btn = document.createElement("div");
       btn.className = "mes_button fsb_scrap_btn";
       btn.innerHTML = `<span class="cat-emoji-icon">💌</span>`;
-      btn.title = "추억 보관함에 저장";
+      btn.title = "정실노트에 저장";
       btn.addEventListener("pointerdown", () => captureChatSelection());
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -2840,7 +2823,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   playSfx("save");
   injectMessageButtons();
   renderMemoryWidget();
-  toastr?.success?.(`${displayName} 스크랩북에 저장했어요! (${formatDate(finalCreatedAt)} 기록)`);
+  toastr?.success?.(`${displayName} 노트에 저장했어요! (${formatDate(finalCreatedAt)} 기록)`);
 }
 
 /* ==================== 사진 크게 보기 라이트박스 ==================== */
@@ -4693,7 +4676,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
 
         <div class="fsb_field" style="margin-top:6px;">
-          <label>🎨 수첩 포인트 컬러</label>
+          <label>🎨 노트 포인트 컬러</label>
           <div class="fsb_color_row">
             ${ACCENT_PRESETS.map((p) => {
               const isAct = (entry.accentColor || "") === p.color;

@@ -37,19 +37,6 @@
   opacity: 0.88;
 }
 
-.fsb-settings .fsb-guide-box {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 2px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
-  font-size: 0.86em;
-  line-height: 1.5;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 /* 요술봉 메뉴 단일 이모지 */
 #fsb_wand_btn {
   display: flex;
