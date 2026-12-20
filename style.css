@@ -566,31 +566,97 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
 }
 
 /* 서사책장 카드 */
+/* 서사책장 (책 표지 + 선반) */
+.fsb_bookshelf_grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 14px;
+  padding: 6px 4px 12px 4px;
+}
 .fsb_book_card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 11px 13px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.2));
-  border-left: 4px solid var(--fsb-accent, #ff7fb2);
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 176px;
+  padding: 12px 11px 11px 14px;
+  border-radius: 4px 10px 10px 4px;
+  background: linear-gradient(155deg, var(--fsb-accent-soft, rgba(255, 140, 185, 0.16)), rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.24));
+  border-left: 6px solid var(--fsb-accent, #ff7fb2);
+  box-shadow: inset 10px 0 14px -10px rgba(0, 0, 0, 0.35), 2px 5px 12px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.fsb_book_card::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  bottom: -11px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(145, 125, 110, 0.28), rgba(90, 75, 65, 0.12));
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+}
+.fsb_book_card:hover {
+  transform: translateY(-3px);
+  box-shadow: inset 10px 0 14px -10px rgba(0, 0, 0, 0.35), 4px 8px 16px rgba(0, 0, 0, 0.26);
 }
 .fsb_book_head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 4px;
 }
-.fsb_book_preview {
-  font-size: 0.88em;
-  line-height: 1.5;
-  opacity: 0.88;
+.fsb_book_date {
+  font-size: 0.72em;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.fsb_book_tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.fsb_book_tools .fsb_mini_btn {
+  padding: 2px 5px !important;
+  font-size: 0.74em !important;
+}
+.fsb_book_title {
+  font-family: "Noto Serif KR", "Batang", Georgia, serif;
+  font-weight: 700;
+  font-size: 0.9em;
+  line-height: 1.48;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  margin: auto 0;
+}
+.fsb_book_obi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(128, 128, 128, 0.26);
+  font-size: 0.74em;
+  opacity: 0.85;
+}
+@media (max-width: 600px) {
+  .fsb_bookshelf_grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 10px;
+  }
+  .fsb_book_card {
+    min-height: 162px;
+    padding: 10px 9px 9px 12px;
+  }
 }
 
 /* 필터 & 검색 */

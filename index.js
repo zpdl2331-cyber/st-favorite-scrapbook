@@ -3904,34 +3904,37 @@ async function openScrapbookModal(initialTab = "cards") {
         ${
           books.length === 0
             ? `<div class="fsb_empty_state">아직 서사책장에 꽂힌 장면이 없어요 📚<br/><b>💌 스크랩</b> 카드에서 <b>📖 버튼</b>을 눌러 앞뒤 장면을 펼쳐본 뒤 <b>📚 서사책장에 꽂기</b>를 눌러보세요!</div>`
-            : books
-                .map((sc) => {
-                  const snap = sc.contextSnapshot;
-                  const items = snap.items || [];
-                  const headline = String(sc.translatedText || sc.originalText || "").replace(/\s+/g, " ").trim();
-                  const firstLine = String(items[0]?.transText || items[0]?.text || "").replace(/\s+/g, " ").trim();
-                  return `
-                    <div class="fsb_book_card" data-book-scid="${escapeHtml(sc.id)}">
-                      <div class="fsb_book_head">
-                        <span class="fsb_hint">📅 ${formatDateKo(sc.createdAt)} · 총 ${items.length}개 장면</span>
-                        <div style="display:flex;gap:4px;align-items:center;">
-                          <button type="button" class="menu_button fsb_mini_btn fsb_book_read">📖 소설처럼 읽기</button>
-                          <button type="button" class="menu_button fsb_mini_btn fsb_book_jump" title="스크랩 카드로 이동">↗️</button>
-                          <button type="button" class="menu_button fsb_mini_btn fsb_book_del" title="책장에서 빼기">🗑️</button>
+            : `<div class="fsb_bookshelf_grid">
+                ${books
+                  .map((sc) => {
+                    const snap = sc.contextSnapshot;
+                    const items = snap.items || [];
+                    const headline = String(sc.translatedText || sc.originalText || "").replace(/\s+/g, " ").trim();
+                    return `
+                      <div class="fsb_book_card" data-book-scid="${escapeHtml(sc.id)}" title="눌러서 소설처럼 읽기">
+                        <div class="fsb_book_head">
+                          <span class="fsb_book_date">${formatDateKo(sc.createdAt)}</span>
+                          <div class="fsb_book_tools">
+                            <button type="button" class="menu_button fsb_mini_btn fsb_book_jump" title="스크랩 카드로 이동">↗️</button>
+                            <button type="button" class="menu_button fsb_mini_btn fsb_book_del" title="책장에서 빼기">🗑️</button>
+                          </div>
                         </div>
-                      </div>
-                      <div style="font-weight:700;font-size:0.93em;">“${escapeHtml(headline.length > 54 ? headline.slice(0, 54) + "…" : headline)}”</div>
-                      ${firstLine ? `<div class="fsb_book_preview">${escapeHtml(firstLine)}</div>` : ""}
-                    </div>`;
-                })
-                .join("")
+                        <div class="fsb_book_title">“${escapeHtml(headline.length > 68 ? headline.slice(0, 68) + "…" : headline)}”</div>
+                        <div class="fsb_book_obi">
+                          <span>📖 ${items.length}장면</span>
+                          <span>펼쳐 읽기 ›</span>
+                        </div>
+                      </div>`;
+                  })
+                  .join("")}
+              </div>`
         }
       </div>
     `;
 
     body.querySelectorAll(".fsb_book_card").forEach((card) => {
       const scId = card.getAttribute("data-book-scid");
-      card.querySelector(".fsb_book_read").onclick = () => {
+      card.onclick = () => {
         const st = loadStore();
         const en = getCharEntry(st, selectedKey);
         const targetSc = (en.scraps || []).find((x) => x.id === scId);
@@ -3939,7 +3942,8 @@ async function openScrapbookModal(initialTab = "cards") {
           openContextViewerPopup(selectedKey, targetSc, () => renderModal());
         }
       };
-      card.querySelector(".fsb_book_jump").onclick = () => {
+      card.querySelector(".fsb_book_jump").onclick = (e) => {
+        e.stopPropagation();
         playSfx("flip");
         highlightScrapId = scId;
         activeTab = "cards";
@@ -3947,7 +3951,8 @@ async function openScrapbookModal(initialTab = "cards") {
         searchQuery = "";
         renderModal();
       };
-      card.querySelector(".fsb_book_del").onclick = () => {
+      card.querySelector(".fsb_book_del").onclick = (e) => {
+        e.stopPropagation();
         playSfx("blip");
         const st = loadStore();
         const en = getCharEntry(st, selectedKey);
