@@ -1437,10 +1437,24 @@ function renderMemoryWidget() {
   const visualUrl = getCharacterVisualUrl(entry, charKey);
   const badgeMode = entry.badgeMode || "both";
 
+  const isPc = window.innerWidth >= 960;
   const dock = existingDock || document.createElement("div");
   dock.id = "fsb_bookmark_dock";
   dock.className = `fsb-mood-${entry.currentMood || "normal"} ${widgetCollapsed ? "is-collapsed" : "is-open"}`;
   dock.style.top = `${bookmarkTopPct}dvh`;
+  dock.style.left = "";
+  if (isPc && !widgetCollapsed) {
+    try {
+      const savedPos = JSON.parse(localStorage.getItem("fsb_dock_pos_pc_v1") || "null");
+      if (savedPos && Number.isFinite(savedPos.leftPx) && Number.isFinite(savedPos.topPx)) {
+        const clampedL = Math.max(0, Math.min(window.innerWidth - 260, savedPos.leftPx));
+        const clampedT = Math.max(8, Math.min(window.innerHeight - 80, savedPos.topPx));
+        dock.style.left = `${clampedL}px`;
+        dock.style.top = `${clampedT}px`;
+        if (clampedL > 8) dock.classList.add("is-floating");
+      }
+    } catch {}
+  }
   applyAccentVars(dock, entry.accentColor);
 
   if (!existingDock) {
@@ -1562,7 +1576,9 @@ function renderMemoryWidget() {
     quoteHtml = escapeHtml(wrapQuoteClean(short));
   }
 
-  widget.title = "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접히고, 위아래 드래그로 이동)";
+  widget.title = isPc
+    ? "클릭하면 정실노트가 열립니다 (드래그로 위치 이동, 오른쪽 끝 막대로 너비 조절)"
+    : "클릭하면 정실노트가 열립니다 (왼쪽으로 밀면 접히고, 위아래 드래그로 이동)";
   widget.innerHTML = `
     <div class="fsb-w-close-glow fsb-w-collapse" title="눌러서 왼쪽 책갈피로 접기"></div>
     <div class="fsb-w-top-row">
@@ -1581,7 +1597,7 @@ function renderMemoryWidget() {
     <div class="fsb-dock-resize-x" id="fsb_dock_resize_x" title="좌우로 당겨 너비 조절"></div>
   `;
 
-  if (window.innerWidth >= 960) {
+  if (isPc) {
     const savedPcW = Number(localStorage.getItem("fsb_dock_width_pc_v1")) || 0;
     dock.style.width = savedPcW >= 230 ? `${savedPcW}px` : "";
   } else {
@@ -1605,7 +1621,8 @@ function renderMemoryWidget() {
     dockResizeX.onpointermove = (e) => {
       if (!rxActive) return;
       e.stopPropagation();
-      rxCurW = Math.max(230, Math.min(Math.min(640, window.innerWidth - 40), Math.round(rxStartW + (e.clientX - rxStartX))));
+      const maxW = Math.min(640, window.innerWidth - (dock.getBoundingClientRect().left || 0) - 16);
+      rxCurW = Math.max(230, Math.min(Math.max(230, maxW), Math.round(rxStartW + (e.clientX - rxStartX))));
       dock.style.width = `${rxCurW}px`;
     };
     const endRx = (e) => {
@@ -1623,20 +1640,25 @@ function renderMemoryWidget() {
   renderInlineTalkPanel(widget, charKey, displayName);
   renderWaitHighlightPanel(widget, charKey, displayName);
 
-  // 펼친 상태에서도 왼쪽으로 밀면 접히고, 위아래 드래그로 위치 이동 가능
+  // PC는 자유 위치 이동, 모바일은 기존처럼 왼쪽 고정 + 위아래 이동 + 왼쪽 스와이프 접기
   let dragStartX = 0;
   let dragStartY = 0;
   let dragStartTop = bookmarkTopPct;
+  let dragStartRectLeft = 0;
+  let dragStartRectTop = 0;
   let openDragging = false;
   let openMoved = false;
 
   widget.onpointerdown = (e) => {
-    if (e.target.closest("button, input")) return;
+    if (e.target.closest("button, input, .fsb-dock-resize-x")) return;
     openDragging = true;
     openMoved = false;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragStartTop = bookmarkTopPct;
+    const rect = dock.getBoundingClientRect();
+    dragStartRectLeft = rect.left;
+    dragStartRectTop = rect.top;
     dock.style.transition = "none";
     widget.setPointerCapture?.(e.pointerId);
   };
@@ -1645,6 +1667,17 @@ function renderMemoryWidget() {
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
     if (Math.abs(dx) > 6 || Math.abs(dy) > 6) openMoved = true;
+    if (isPc) {
+      if (!openMoved) return;
+      const rect = dock.getBoundingClientRect();
+      let nextL = Math.max(0, Math.min(window.innerWidth - Math.min(rect.width || 280, window.innerWidth - 20), Math.round(dragStartRectLeft + dx)));
+      if (nextL <= 10) nextL = 0;
+      const nextT = Math.max(8, Math.min(window.innerHeight - 64, Math.round(dragStartRectTop + dy)));
+      dock.style.left = `${nextL}px`;
+      dock.style.top = `${nextT}px`;
+      dock.classList.toggle("is-floating", nextL > 8);
+      return;
+    }
     if (Math.abs(dy) > 4 && Math.abs(dy) >= Math.abs(dx)) {
       const deltaPct = (dy / Math.max(300, window.innerHeight)) * 100;
       bookmarkTopPct = Math.max(8, Math.min(82, dragStartTop + deltaPct));
@@ -1657,7 +1690,7 @@ function renderMemoryWidget() {
     dock.style.transition = "";
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
-    if (dx < -40 && Math.abs(dy) < 40) {
+    if (!isPc && dx < -40 && Math.abs(dy) < 40) {
       justExpandedAt = Date.now();
       widgetCollapsed = true;
       inlineTalkOpen = false;
@@ -1669,7 +1702,17 @@ function renderMemoryWidget() {
     }
     if (openMoved) {
       justExpandedAt = Date.now();
-      saveBookmarkState();
+      if (isPc) {
+        const rect = dock.getBoundingClientRect();
+        try {
+          localStorage.setItem("fsb_dock_pos_pc_v1", JSON.stringify({
+            leftPx: Math.round(rect.left <= 10 ? 0 : rect.left),
+            topPx: Math.round(rect.top),
+          }));
+        } catch {}
+      } else {
+        saveBookmarkState();
+      }
     }
   };
   widget.onpointercancel = () => {
