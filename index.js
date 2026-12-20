@@ -28,6 +28,35 @@ const DEFAULT_SETTINGS = {
 };
 
 const PRESET_TAGS = ["#심쿵", "#명대사", "#명서술", "#감정선", "#긴장감", "#웃참"];
+const ACCENT_PRESETS = [
+  { name: "기본", color: "" },
+  { name: "로즈", color: "#e87aa4" },
+  { name: "딥블루", color: "#4e7fc9" },
+  { name: "라벤더", color: "#9b7bd4" },
+  { name: "세이지", color: "#589e7a" },
+  { name: "모카", color: "#a47a5b" },
+  { name: "버건디", color: "#b84b5c" },
+  { name: "앰버", color: "#d6923d" },
+];
+
+function hexToRgba(hex, alpha = 0.22) {
+  const m = String(hex || "").trim().match(/^#?([0-9a-f]{6})$/i);
+  if (!m) return `rgba(255, 130, 175, ${alpha})`;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+function applyAccentVars(el, accentColor) {
+  if (!el) return;
+  const col = String(accentColor || "").trim();
+  if (col) {
+    el.style.setProperty("--fsb-accent", col);
+    el.style.setProperty("--fsb-accent-soft", hexToRgba(col, 0.22));
+  } else {
+    el.style.removeProperty("--fsb-accent");
+    el.style.removeProperty("--fsb-accent-soft");
+  }
+}
 
 let widgetHiddenSession = false;
 let currentQuoteIndex = 0;
@@ -1204,6 +1233,7 @@ function renderMemoryWidget() {
   dock.id = "fsb_bookmark_dock";
   dock.className = `fsb-mood-${entry.currentMood || "normal"} ${widgetCollapsed ? "is-collapsed" : "is-open"}`;
   dock.style.top = `${bookmarkTopPct}dvh`;
+  applyAccentVars(dock, entry.accentColor);
 
   if (!existingDock) {
     ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "touchstart", "touchend"].forEach((evt) => {
@@ -2963,6 +2993,7 @@ async function openScrapbookModal(initialTab = "cards") {
     });
 
     modal.classList.toggle("fsb_fullscreen", isFullscreen);
+    applyAccentVars(modal, entry.accentColor);
 
     modal.innerHTML = `
       <div class="fsb_header">
@@ -3799,6 +3830,19 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
 
         <div class="fsb_field" style="margin-top:6px;">
+          <label>🎨 수첩 포인트 컬러</label>
+          <div class="fsb_color_row">
+            ${ACCENT_PRESETS.map((p) => {
+              const isAct = (entry.accentColor || "") === p.color;
+              return p.color
+                ? `<button type="button" class="fsb_color_dot ${isAct ? "active" : ""}" data-accent="${p.color}" title="${p.name}" style="background:${p.color};"></button>`
+                : `<button type="button" class="fsb_color_dot fsb_color_dot_default ${isAct ? "active" : ""}" data-accent="" title="기본 테마색"></button>`;
+            }).join("")}
+            <input type="color" id="fsb_c_accent_picker" class="fsb_color_picker" value="${escapeHtml(entry.accentColor || "#ff7fb2")}" title="직접 색상 고르기" />
+          </div>
+        </div>
+
+        <div class="fsb_field" style="margin-top:6px;">
           <label for="fsb_c_nick">호칭 / 별명 (비워두면 원래 이름)</label>
           <input id="fsb_c_nick" class="text_pole" type="text" value="${escapeHtml(entry.nickname || "")}" placeholder="예: 바론" />
         </div>
@@ -3958,6 +4002,28 @@ async function openScrapbookModal(initialTab = "cards") {
         if (!job.cancelled) btn.textContent = "✨ AI 5개 추천";
       }
     };
+
+    const setAccentColor = (hex) => {
+      const st = loadStore();
+      const en = getCharEntry(st, selectedKey);
+      en.accentColor = String(hex || "").trim();
+      saveStore(st);
+      renderMemoryWidget();
+      renderModal();
+    };
+    body.querySelectorAll(".fsb_color_dot").forEach((dot) => {
+      dot.onclick = () => {
+        playSfx("blip");
+        setAccentColor(dot.getAttribute("data-accent") || "");
+      };
+    });
+    const accentPicker = body.querySelector("#fsb_c_accent_picker");
+    if (accentPicker) {
+      accentPicker.onchange = () => {
+        playSfx("blip");
+        setAccentColor(accentPicker.value);
+      };
+    }
 
     body.querySelector("#fsb_c_save").onclick = () => {
       const st = loadStore();

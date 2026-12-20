@@ -98,7 +98,7 @@
   border-radius: 0 12px 12px 0;
   background: var(--SmartThemeBlurTintColor, rgba(24, 20, 32, 0.95));
   border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
-  border-left: 4px solid #ff7fb2;
+  border-left: 4px solid var(--fsb-accent, #ff7fb2);
   color: var(--SmartThemeBodyColor, inherit);
   font-size: 0.83em;
   cursor: pointer;
@@ -666,8 +666,8 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   white-space: nowrap;
 }
 .fsb_chip.active {
-  background: rgba(255, 130, 175, 0.24);
-  border-color: rgba(255, 130, 175, 0.78);
+  background: var(--fsb-accent-soft, rgba(255, 130, 175, 0.24));
+  border-color: var(--fsb-accent, rgba(255, 130, 175, 0.78));
   font-weight: 700;
 }
 .fsb_search_input {
@@ -752,7 +752,7 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   padding: 9px 11px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.18);
-  border-left: 3px solid rgba(255, 140, 180, 0.78);
+  border-left: 3px solid var(--fsb-accent, rgba(255, 140, 180, 0.78));
   white-space: pre-wrap;
   word-break: break-word;
   font-size: 0.9em;
@@ -811,7 +811,7 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
-  border-left: 3px solid rgba(255, 140, 180, 0.78);
+  border-left: 3px solid var(--fsb-accent, rgba(255, 140, 180, 0.78));
 }
 .fsb_scrap_row_head {
   display: flex;
@@ -1473,4 +1473,39 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
     max-width: 74vw;
     max-height: 70vh;
   }
+}
+
+/* 캐릭터별 포인트 컬러 스와치 */
+.fsb_color_row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.fsb_color_dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.fsb_color_dot.active {
+  transform: scale(1.15);
+  border-color: #fff;
+  box-shadow: 0 0 0 2px var(--fsb-accent, #ff7fb2);
+}
+.fsb_color_dot_default {
+  background: linear-gradient(135deg, #ff7fb2 50%, rgba(160, 160, 180, 0.35) 50%);
+}
+.fsb_color_picker {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.25));
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
 }
