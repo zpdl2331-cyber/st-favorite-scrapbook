@@ -919,27 +919,23 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
     .slice(0, 3)
     .map((s) => (s.translatedText || s.originalText || "").slice(0, 120))
     .join(" / ");
-  const itemsPreview = "";
-  const intimacy = `누적 대화 ${entry.totalTurnsSeen}턴, 간직한 순간 ${entry.scraps.length}개`;
-
   const roleDesc =
     kind === "letter"
-      ? `오랜 시간(${entry.totalTurnsSeen}턴)을 함께한 기념으로 유저에게 작은 선물과 함께 건네는 진심 어린 짧은 편지`
-      : "오늘 대화가 끝난 뒤 캐릭터 혼자 조용히 적어 둔 짧은 비밀 일기";
+      ? "오랜 시간 함께하며 쌓인 감정과 기억을 담아 상대에게 진심으로 건네는 짧은 편지"
+      : "오늘 일이 끝난 뒤 캐릭터 혼자 조용히 적어 둔 짧은 비밀 일기";
 
   const jsonSchema =
     kind === "letter"
-      ? '{"title":"짧은 제목","content":"3~5문장의 편지 본문","relation":"현재 두 사람의 관계 한 줄","gift":{"emoji":"이모지1개","name":"선물 이름(예: 키쿠후쿠 모찌, 사파이어 핀)","desc":"선물에 대한 1줄 설명"}}'
+      ? '{"title":"짧은 제목","content":"3~5문장의 편지 본문","relation":"현재 두 사람의 관계 한 줄"}'
       : '{"title":"짧은 제목","content":"3~5문장의 비밀 일기 본문","relation":"현재 두 사람의 관계 한 줄"}';
 
   const prompt = [
     `당신은 '${ch?.name || entry.name}'입니다. 캐릭터의 성격과 말투를 100% 유지해 한국어로 ${roleDesc}를 작성하세요.`,
     `캐릭터 설명: ${(ch?.description || "").slice(0, 700)}`,
-    `현재 친밀도/기록: ${intimacy}`,
-    scrapsPreview ? `소중한 기억들: ${scrapsPreview}` : "",
-    itemsPreview ? `함께한 물건: ${itemsPreview}` : "",
-    snippet ? `최근 대화:\n${snippet}` : "",
+    scrapsPreview ? `함께 겪은 인상적인 순간들: ${scrapsPreview}` : "",
+    snippet ? `최근 상황 및 대화:\n${snippet}` : "",
     "",
+    "중요 규칙: 반드시 RP 세계관 안의 인물로만 몰입해 작성하세요. 'N턴', 'N번의 대화', '스크랩', '채팅', '유저' 같은 메타·시스템 단어나 제4의 벽을 깨는 표현은 절대 쓰지 마세요.",
     "반드시 아래 JSON 형식으로만 출력하세요(코드블록 금지):",
     jsonSchema,
   ]
