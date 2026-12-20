@@ -1024,6 +1024,7 @@ async function replyMiniTalk(charKey, userText, talkHistory = []) {
     "1) 초기 캐릭터 시트보다 아래 '방금 본편 RP 상황'에서 캐릭터가 유저를 대하는 현재 관계·말투·감정선을 최우선으로 따르세요.",
     "2) 제3자나 외부 일 때문에 속으로 짜증나 있더라도, 본편에서 유저에게 다정하고 친밀한 상태라면 유저에게는 그 다정하고 자연스러운 태도를 그대로 유지하세요.",
     "3) 본편 스토리에 없는 사건·고백·태도 급변을 임의로 지어내지 말고, 대화의 흐름에 맞게 담백하게 반응하세요.",
+    "4) 행동 묘사·지문·괄호·3인칭 서술·따옴표는 절대 쓰지 말고, 캐릭터가 입으로 직접 말하는 순수 대사 1~2문장만 출력하세요.",
     entry.relationSummary ? `현재 두 사람의 관계: ${entry.relationSummary}` : "",
     `캐릭터 기본 정보: ${(ch?.description || "").slice(0, 400)}`,
     `성격: ${(ch?.personality || "").slice(0, 200)}`,
@@ -1040,7 +1041,12 @@ async function replyMiniTalk(charKey, userText, talkHistory = []) {
   msgs.push({ role: "user", content: userText });
 
   const raw = await callProfileAI(msgs, 160);
-  return raw.replace(/^["'「]+|["'」]+$/g, "").trim();
+  const cleaned = String(raw || "").trim();
+  const quoted = cleaned.match(/[""「]([^""」]{2,})[""」]/g);
+  if (quoted && quoted.length > 0) {
+    return quoted.map((q) => q.replace(/^["'“”‘’「]+|["'“”‘’」]+$/g, "").trim()).join(" ").trim();
+  }
+  return cleaned.replace(/^[\s"'“”‘’「]+|[\s"'“”‘’」]+$/g, "").replace(/["“”]/g, "").trim();
 }
 
 async function generatePovMirror(charKey, mesid) {
