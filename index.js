@@ -5160,6 +5160,7 @@ jQuery(async () => {
         const lastMsg = Array.isArray(chat) && chat.length ? chat[chat.length - 1] : null;
         if (lastMsg && !lastMsg.is_user) {
           en.currentMood = detectMoodFromText(stripInfoBlocks(lastMsg.mes || ""));
+          en.lastWhisper = "";
         }
         saveStore(st);
         if (lastMsg && !lastMsg.is_user) {
