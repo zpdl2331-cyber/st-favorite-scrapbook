@@ -315,7 +315,7 @@ function formatDateKo(ts) {
 
 /* ==================== 초경량 IndexedDB 갤러리 ==================== */
 
-const PHOTO_DB_NAME = "jeongsil_note_photos_v1";
+const PHOTO_DB_NAME = "favorite_note_photos_v1";
 const PHOTO_STORE_NAME = "photos";
 const MAX_PHOTOS_PER_CHAR = 8;
 const activePhotoCache = new Map();
@@ -362,7 +362,7 @@ async function uploadPhotoToServer(dataUrl) {
       body: JSON.stringify({
         image: base64Only,
         format,
-        ch_name: "jeongsil_note",
+        ch_name: "favorite_note",
       }),
     });
     if (!res.ok) return "";
@@ -1931,6 +1931,25 @@ if (typeof document !== "undefined" && !window.__fsbSelectionListenerBound) {
 
 function injectMessageButtons() {
   const s = getSettings();
+  if (!window.__fsbDrawerCollapseBound) {
+    window.__fsbDrawerCollapseBound = true;
+    document.addEventListener("click", (e) => {
+      if (widgetCollapsed) return;
+      const toggle = e.target?.closest?.("#top-settings-holder .drawer-toggle, #top-settings-holder .drawer-icon");
+      if (!toggle) return;
+      setTimeout(() => {
+        const openedDrawer = document.querySelector("#top-settings-holder .drawer-content.openDrawer, #top-settings-holder .openDrawer");
+        if (openedDrawer && !widgetCollapsed) {
+          widgetCollapsed = true;
+          inlineTalkOpen = false;
+          waitPanelOpen = false;
+          saveBookmarkState();
+          renderMemoryWidget();
+        }
+      }, 60);
+    });
+  }
+
   const chatEl = document.getElementById("chat");
   if (!chatEl) return;
 
@@ -3941,7 +3960,7 @@ function initSettingsPanel() {
         const store = loadStore();
         const photos = await getAllGalleryPhotos().catch(() => []);
         const payload = {
-          app: "jeongsil_note",
+          app: "favorite_note",
           version: 2,
           exportedAt: Date.now(),
           store,
@@ -3953,7 +3972,7 @@ function initSettingsPanel() {
         const d = new Date();
         const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         a.href = url;
-        a.download = `jeongsil_note_backup_${ymd}.json`;
+        a.download = `favorite_note_backup_${ymd}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -4128,6 +4147,25 @@ jQuery(async () => {
         removeGenBadge();
       });
     }
+  }
+
+  if (!window.__fsbDrawerCollapseBound) {
+    window.__fsbDrawerCollapseBound = true;
+    document.addEventListener("click", (e) => {
+      if (widgetCollapsed) return;
+      const toggle = e.target?.closest?.("#top-settings-holder .drawer-toggle, #top-settings-holder .drawer-icon");
+      if (!toggle) return;
+      setTimeout(() => {
+        const openedDrawer = document.querySelector("#top-settings-holder .drawer-content.openDrawer, #top-settings-holder .openDrawer");
+        if (openedDrawer && !widgetCollapsed) {
+          widgetCollapsed = true;
+          inlineTalkOpen = false;
+          waitPanelOpen = false;
+          saveBookmarkState();
+          renderMemoryWidget();
+        }
+      }, 60);
+    });
   }
 
   const chatEl = document.getElementById("chat");
