@@ -1655,7 +1655,7 @@ function renderMemoryWidget() {
   let openMoved = false;
 
   widget.onpointerdown = (e) => {
-    if (e.target.closest("button, input, .fsb-dock-resize-x")) return;
+    if (e.target.closest("button, input, .fsb-dock-resize-x, .fsb-w-collapse")) return;
     openDragging = true;
     openMoved = false;
     dragStartX = e.clientX;
