@@ -1951,7 +1951,7 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
       history.length > 0
         ? `<div class="fsb_talk_log" id="fsb_w_talk_log">
             ${history
-              .slice(-8)
+              .slice(-20)
               .map(
                 (t) => `<div class="fsb_talk_line ${t.role === "user" ? "user" : "char"}">${t.role === "user" ? "나" : escapeHtml(displayName)}: ${escapeHtml(t.text)}</div>`
               )
@@ -1963,6 +1963,7 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
       <input id="fsb_w_talk_input" class="text_pole" type="text" placeholder="여기서 바로 말 걸기 (본편 반영 X)" style="flex:1;" />
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_w_talk_send">전송</button>
     </div>
+    <div class="fsb_talk_resize_handle" id="fsb_w_talk_resize" title="위아래로 당겨 크기 조절"></div>
   `;
   if (!old) {
     widget.parentElement.insertBefore(panel, widget.nextSibling);
@@ -1976,7 +1977,51 @@ function renderInlineTalkPanel(widget, charKey, displayName) {
     };
   }
   const logEl = panel.querySelector("#fsb_w_talk_log");
-  if (logEl) logEl.scrollTop = logEl.scrollHeight;
+  const savedTalkH = Number(localStorage.getItem("fsb_talk_height_v1")) || 0;
+  if (logEl) {
+    if (savedTalkH >= 60) {
+      logEl.style.maxHeight = `${savedTalkH}px`;
+      logEl.style.height = `${savedTalkH}px`;
+    }
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  const resizeHandle = panel.querySelector("#fsb_w_talk_resize");
+  if (resizeHandle) {
+    let resizing = false;
+    let startY = 0;
+    let startH = savedTalkH >= 60 ? savedTalkH : logEl ? logEl.offsetHeight || 112 : 112;
+    let curH = startH;
+    resizeHandle.onpointerdown = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      resizing = true;
+      startY = e.clientY;
+      startH = logEl ? logEl.offsetHeight || startH : startH;
+      curH = startH;
+      resizeHandle.setPointerCapture?.(e.pointerId);
+    };
+    resizeHandle.onpointermove = (e) => {
+      if (!resizing) return;
+      e.stopPropagation();
+      const maxAllow = Math.max(180, Math.floor(window.innerHeight * 0.45));
+      curH = Math.max(60, Math.min(maxAllow, Math.round(startH + (e.clientY - startY))));
+      if (logEl) {
+        logEl.style.maxHeight = `${curH}px`;
+        logEl.style.height = `${curH}px`;
+      }
+    };
+    const endResize = (e) => {
+      if (!resizing) return;
+      e?.stopPropagation?.();
+      resizing = false;
+      try {
+        localStorage.setItem("fsb_talk_height_v1", String(curH));
+      } catch {}
+    };
+    resizeHandle.onpointerup = endResize;
+    resizeHandle.onpointercancel = endResize;
+  }
 
   const clearBtn = panel.querySelector("#fsb_w_talk_clear");
   if (clearBtn) {
