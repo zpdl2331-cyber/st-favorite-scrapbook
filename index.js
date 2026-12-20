@@ -362,6 +362,30 @@ async function clearAllGalleryPhotos() {
   });
 }
 
+async function getAllGalleryPhotos() {
+  const db = await openPhotoDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction(PHOTO_STORE_NAME, "readonly");
+    const req = tx.objectStore(PHOTO_STORE_NAME).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => resolve([]);
+  });
+}
+
+async function restoreGalleryPhotos(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  const db = await openPhotoDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
+    const store = tx.objectStore(PHOTO_STORE_NAME);
+    items.forEach((it) => {
+      if (it?.id && it?.charKey && it?.dataUrl) store.put(it);
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("사진 복원 실패"));
+  });
+}
+
 async function preloadActivePhoto(charKey, entry) {
   if (!charKey || !entry?.selectedPhotoId) {
     activePhotoCache.delete(charKey);
@@ -3189,6 +3213,7 @@ async function openScrapbookModal(initialTab = "cards") {
                       </div>
                       <div class="fsb_scrap_row_btns">
                         ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_act_expand">${isExp ? "▲" : "▼"}</button>` : ""}
+                        <button type="button" class="menu_button fsb_mini_btn fsb_act_edit" title="태그·메모 수정">✏️</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_copy" title="복사">📋</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_del" title="삭제">🗑️</button>
                       </div>
@@ -3240,6 +3265,65 @@ async function openScrapbookModal(initialTab = "cards") {
         bodyEl.style.cursor = "pointer";
         bodyEl.onclick = toggleExpand;
       }
+
+      cardEl.querySelector(".fsb_act_edit").onclick = async () => {
+        playSfx("blip");
+        const curTags = new Set((sc.tags || []).filter((t) => PRESET_TAGS.includes(t)));
+        const customInitial = (sc.tags || []).filter((t) => !PRESET_TAGS.includes(t)).join(" ");
+        const editBox = document.createElement("div");
+        editBox.className = "fsb_save_popup";
+        editBox.innerHTML = `
+          <b>✏️ 태그 · 메모 수정</b>
+          <div class="fsb_field">
+            <label>태그</label>
+            <div class="fsb_tag_chips" id="fsb_edit_tag_chips">
+              ${PRESET_TAGS.map((t) => `<span class="fsb_chip ${curTags.has(t) ? "active" : ""}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join("")}
+            </div>
+            <input id="fsb_edit_custom_tag" class="text_pole" type="text" value="${escapeHtml(customInitial)}" placeholder="직접 입력 (예: #고백 #비오는날, 쉼표 구분)" style="margin-top:4px;" />
+          </div>
+          <div class="fsb_field">
+            <label for="fsb_edit_memo">그날의 메모</label>
+            <input id="fsb_edit_memo" class="text_pole" type="text" value="${escapeHtml(sc.memo || "")}" placeholder="메모를 남겨보세요" />
+          </div>
+        `;
+        editBox.querySelectorAll("#fsb_edit_tag_chips .fsb_chip").forEach((chip) => {
+          chip.onclick = () => {
+            playSfx("blip");
+            const t = chip.getAttribute("data-tag");
+            if (curTags.has(t)) {
+              curTags.delete(t);
+              chip.classList.remove("active");
+            } else {
+              curTags.add(t);
+              chip.classList.add("active");
+            }
+          };
+        });
+        const ok = await callGenericPopup(editBox, POPUP_TYPE.CONFIRM, "", {
+          okButton: "💾 저장",
+          cancelButton: "취소",
+          allowOutsideClick: true,
+        });
+        if (!ok) return;
+        const customRaw = editBox.querySelector("#fsb_edit_custom_tag").value;
+        customRaw
+          .split(/[\s,]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .forEach((t) => curTags.add(t.startsWith("#") ? t : `#${t}`));
+        if (curTags.size === 0) curTags.add("#명대사");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        const targetSc = en.scraps.find((x) => x.id === scId);
+        if (targetSc) {
+          targetSc.tags = Array.from(curTags);
+          targetSc.memo = editBox.querySelector("#fsb_edit_memo").value.trim();
+          saveStore(st);
+          playSfx("save");
+          toastr?.success?.("수정했어요!");
+          renderModal();
+        }
+      };
 
       cardEl.querySelector(".fsb_act_copy").onclick = async () => {
         playSfx("blip");
@@ -3655,6 +3739,83 @@ function initSettingsPanel() {
   }
   if (openBtn) openBtn.onclick = () => openScrapbookModal("cards");
   if (updBtn) updBtn.onclick = () => selfUpdateExtension(updStatus);
+  const expBtn = document.getElementById("fsb_export_btn");
+  if (expBtn) {
+    expBtn.onclick = async () => {
+      try {
+        playSfx("blip");
+        const store = loadStore();
+        const photos = await getAllGalleryPhotos().catch(() => []);
+        const payload = {
+          app: "jeongsil_note",
+          version: 2,
+          exportedAt: Date.now(),
+          store,
+          photos,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const d = new Date();
+        const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        a.href = url;
+        a.download = `jeongsil_note_backup_${ymd}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        playSfx("save");
+        toastr?.success?.(`백업 파일을 저장했어요! (사진 ${photos.length}장 포함)`);
+      } catch (err) {
+        toastr?.error?.(err?.message || "백업에 실패했습니다.");
+      }
+    };
+  }
+  const impBtn = document.getElementById("fsb_import_btn");
+  if (impBtn) {
+    impBtn.onclick = async () => {
+      playSfx("blip");
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = "application/json,.json";
+      inp.style.display = "none";
+      inp.addEventListener("change", async () => {
+        const file = inp.files?.[0];
+        inp.remove();
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const data = JSON.parse(text);
+          if (!data || typeof data !== "object" || !data.store?.chars) {
+            toastr?.error?.("올바른 정실노트 백업 파일이 아닙니다.");
+            return;
+          }
+          const charCount = Object.keys(data.store.chars).length;
+          const photoCount = Array.isArray(data.photos) ? data.photos.length : 0;
+          const ok = await callGenericPopup(
+            `백업 파일을 복원할까요?<br/>(캐릭터 <b>${charCount}명</b> · 사진 <b>${photoCount}장</b>, 기존 데이터에 덮어씌워집니다)`,
+            POPUP_TYPE.CONFIRM,
+            "",
+            { okButton: "📥 복원하기", cancelButton: "취소" }
+          );
+          if (!ok) return;
+          saveStore(data.store);
+          if (photoCount > 0) {
+            await clearAllGalleryPhotos().catch(() => {});
+            await restoreGalleryPhotos(data.photos).catch(() => {});
+          }
+          activePhotoCache.clear();
+          playSfx("save");
+          refreshChatUI();
+          toastr?.success?.("정실노트 데이터를 복원했어요!");
+        } catch (err) {
+          toastr?.error?.(err?.message || "백업 파일을 읽지 못했습니다.");
+        }
+      });
+      document.body.appendChild(inp);
+      inp.click();
+    };
+  }
   const resetAllBtn = document.getElementById("fsb_reset_all_btn");
   if (resetAllBtn) {
     resetAllBtn.onclick = async () => {
