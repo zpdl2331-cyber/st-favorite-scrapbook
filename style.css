@@ -94,7 +94,22 @@
 }
 @media (min-width: 960px) {
   #fsb_bookmark_dock.is-open {
-    width: clamp(235px, 22vw, 300px);
+    width: 370px;
+  }
+  .fsb-dock-resize-x {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    bottom: 0;
+    width: 9px;
+    cursor: ew-resize;
+    z-index: 20;
+    touch-action: none;
+  }
+}
+@media (max-width: 959px) {
+  .fsb-dock-resize-x {
+    display: none !important;
   }
 }
 #fsb_memory_widget {

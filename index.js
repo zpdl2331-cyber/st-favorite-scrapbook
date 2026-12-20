@@ -1459,6 +1459,7 @@ function renderMemoryWidget() {
   widget.className = `fsb-mood-${entry.currentMood || "normal"}`;
 
   if (widgetCollapsed) {
+    dock.style.width = "";
     widget.title = "오른쪽으로 끌거나 탭해서 정실노트 바 펼치기 (위아래 드래그로 위치 이동)";
     widget.innerHTML = `
       <div class="fsb-bookmark-tab" id="fsb_bookmark_handle">
@@ -1577,7 +1578,47 @@ function renderMemoryWidget() {
       </div>
     </div>
     <div class="fsb-w-quote">${quoteHtml}</div>
+    <div class="fsb-dock-resize-x" id="fsb_dock_resize_x" title="좌우로 당겨 너비 조절"></div>
   `;
+
+  if (window.innerWidth >= 960) {
+    const savedPcW = Number(localStorage.getItem("fsb_dock_width_pc_v1")) || 0;
+    dock.style.width = savedPcW >= 230 ? `${savedPcW}px` : "";
+  } else {
+    dock.style.width = "";
+  }
+  const dockResizeX = widget.querySelector("#fsb_dock_resize_x");
+  if (dockResizeX) {
+    let rxActive = false;
+    let rxStartX = 0;
+    let rxStartW = 370;
+    let rxCurW = 370;
+    dockResizeX.onpointerdown = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      rxActive = true;
+      rxStartX = e.clientX;
+      rxStartW = dock.getBoundingClientRect().width || 370;
+      rxCurW = rxStartW;
+      dockResizeX.setPointerCapture?.(e.pointerId);
+    };
+    dockResizeX.onpointermove = (e) => {
+      if (!rxActive) return;
+      e.stopPropagation();
+      rxCurW = Math.max(230, Math.min(Math.min(640, window.innerWidth - 40), Math.round(rxStartW + (e.clientX - rxStartX))));
+      dock.style.width = `${rxCurW}px`;
+    };
+    const endRx = (e) => {
+      if (!rxActive) return;
+      e?.stopPropagation?.();
+      rxActive = false;
+      try {
+        localStorage.setItem("fsb_dock_width_pc_v1", String(rxCurW));
+      } catch {}
+    };
+    dockResizeX.onpointerup = endRx;
+    dockResizeX.onpointercancel = endRx;
+  }
 
   renderInlineTalkPanel(widget, charKey, displayName);
   renderWaitHighlightPanel(widget, charKey, displayName);
