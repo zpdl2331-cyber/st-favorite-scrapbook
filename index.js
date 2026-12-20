@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS = {
   showMemoryWidget: true,
   sfxEnabled: true,
   typingSfxMode: "note", // note | all | off
+  autoDiaryOnDateChange: false,
+  autoRandomLetter: false,
   profileId: "",
   povProfileId: "",
 };
@@ -910,7 +912,7 @@ async function summarizePovMeta(displayName, povText) {
   }
 }
 
-async function generateDiaryOrLetter(charKey, kind = "diary") {
+async function generateDiaryOrLetter(charKey, kind = "diary", opts = {}) {
   const ch = characters.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
@@ -919,6 +921,7 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
     .slice(0, 3)
     .map((s) => (s.translatedText || s.originalText || "").slice(0, 120))
     .join(" / ");
+  const rpDateLabel = String(opts?.rpDateLabel || "").trim();
   const roleDesc =
     kind === "letter"
       ? "오랜 시간 함께하며 쌓인 감정과 기억을 담아 상대에게 진심으로 건네는 짧은 편지"
@@ -926,16 +929,19 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
 
   const jsonSchema =
     kind === "letter"
-      ? '{"title":"짧은 제목","content":"3~5문장의 편지 본문","relation":"현재 두 사람의 관계 한 줄"}'
-      : '{"title":"짧은 제목","content":"3~5문장의 비밀 일기 본문","relation":"현재 두 사람의 관계 한 줄"}';
+      ? '{"title":"짧은 제목","content":"4~5문장의 편지 본문","relation":"현재 두 사람의 관계 한 줄"}'
+      : '{"title":"짧은 제목","content":"4~5문장의 비밀 일기 본문","relation":"현재 두 사람의 관계 한 줄"}';
 
   const prompt = [
     `당신은 '${ch?.name || entry.name}'입니다. 캐릭터의 성격과 말투를 100% 유지해 한국어로 ${roleDesc}를 작성하세요.`,
     `캐릭터 설명: ${(ch?.description || "").slice(0, 700)}`,
+    rpDateLabel ? `작중 오늘 날짜: ${rpDateLabel}` : "",
     scrapsPreview ? `함께 겪은 인상적인 순간들: ${scrapsPreview}` : "",
     snippet ? `최근 상황 및 대화:\n${snippet}` : "",
     "",
-    "중요 규칙: 반드시 RP 세계관 안의 인물로만 몰입해 작성하세요. 'N턴', 'N번의 대화', '스크랩', '채팅', '유저' 같은 메타·시스템 단어나 제4의 벽을 깨는 표현은 절대 쓰지 마세요.",
+    "중요 규칙:",
+    "1. 반드시 위 '최근 상황 및 대화'에서 실제로 있었던 구체적인 사건·장소·상대의 말이나 행동 중 1~2가지를 꼭 짚어서 쓰세요. 뭉뚱그린 추상적 감상문 대신, 그날 무슨 일이 있었는지 바로 떠오르는 담백한 글로 작성하세요.",
+    "2. RP 세계관 안의 인물로만 몰입해 작성하세요. 'N턴', 'N번의 대화', '스크랩', '채팅', '유저' 같은 메타·시스템 단어나 제4의 벽을 깨는 표현은 절대 쓰지 마세요.",
     "반드시 아래 JSON 형식으로만 출력하세요(코드블록 금지):",
     jsonSchema,
   ]
@@ -946,6 +952,108 @@ async function generateDiaryOrLetter(charKey, kind = "diary") {
   const m = raw.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("일기/편지 생성 결과를 해석하지 못했습니다.");
   return JSON.parse(m[0]);
+}
+
+function extractRpDateFromText(rawText) {
+  const txt = String(rawText || "");
+  if (!txt) return "";
+  const m =
+    txt.match(/(?:^|\n|\|)\s*(?:Date|날짜|일시|DATE)\s*[:：]\s*([^\n|<]{2,45})/i) ||
+    txt.match(/📅\s*([^\n|<]{2,40})/) ||
+    txt.match(/(?:^|\n|\|)\s*(Day\s*\d+(?:\s*[-–]\s*[^\n|<]{1,20})?)/i);
+  if (!m) return "";
+  let val = m[1].trim();
+  // 같은 날 시간만 바뀐 경우 중복 감지를 막기 위해 시:분·Time 이후 문자열 제거
+  val = val
+    .replace(/\s*(?:Time|시간)\s*[:：].*$/i, "")
+    .replace(/\s*(?:오전|오후|AM|PM)?\s*\d{1,2}:\d{2}(?::\d{2})?.*$/i, "")
+    .replace(/[|•·]\s*$/, "")
+    .trim();
+  return val.slice(0, 40);
+}
+
+const autoDiaryInFlight = new Set();
+const autoLetterInFlight = new Set();
+
+async function checkAutoDiaryAndLetter(charKey, lastMsg) {
+  if (!charKey || !lastMsg || lastMsg.is_user) return;
+  const s = getSettings();
+  const st = loadStore();
+  const en = getCharEntry(st, charKey);
+  const displayName = getDisplayName(en);
+  const rawMes = String(lastMsg.mes || "");
+
+  // 1) RP 날짜 변경 감지 자동 일기
+  if (s.autoDiaryOnDateChange) {
+    const newDate = extractRpDateFromText(rawMes);
+    if (newDate) {
+      const prevDate = en.lastRpDate || "";
+      if (!prevDate) {
+        en.lastRpDate = newDate;
+        saveStore(st);
+      } else if (prevDate !== newDate && !autoDiaryInFlight.has(charKey)) {
+        en.lastRpDate = newDate;
+        saveStore(st);
+        autoDiaryInFlight.add(charKey);
+        generateDiaryOrLetter(charKey, "diary", { rpDateLabel: newDate })
+          .then((res) => {
+            if (!res?.content) return;
+            const st2 = loadStore();
+            const en2 = getCharEntry(st2, charKey);
+            en2.diaries.unshift({
+              id: `dr_${Date.now()}`,
+              kind: "diary",
+              title: res.title || `${newDate}의 일기`,
+              content: res.content,
+              turn: en2.totalTurnsSeen,
+              createdAt: Date.now(),
+            });
+            if (res.relation) en2.relationSummary = res.relation;
+            saveStore(st2);
+            playSfx("save");
+            toastr?.info?.(`📖 ${displayName}이(가) '${newDate}'의 비밀 일기를 남겼어요!`);
+          })
+          .catch((e) => console.warn("[정실노트] 자동 일기 실패:", e))
+          .finally(() => autoDiaryInFlight.delete(charKey));
+      }
+    }
+  }
+
+  // 2) 랜덤 깜짝 편지 (최소 18턴 간격 + 감정/사건 가중치)
+  if (s.autoRandomLetter && !autoLetterInFlight.has(charKey)) {
+    const curTurn = Number(en.totalTurnsSeen) || 0;
+    const lastTurn = Number(en.lastAutoLetterTurn) || 0;
+    if (curTurn - lastTurn >= 18) {
+      const body = stripInfoBlocks(rawMes);
+      const isSpecial = /(사랑|고백|약속|눈물|기념|미안|고마워|love|promise|kiss|forever|sorry|thank)/i.test(body);
+      const prob = isSpecial ? 0.25 : 0.1;
+      if (Math.random() < prob) {
+        en.lastAutoLetterTurn = curTurn;
+        saveStore(st);
+        autoLetterInFlight.add(charKey);
+        generateDiaryOrLetter(charKey, "letter")
+          .then((res) => {
+            if (!res?.content) return;
+            const st2 = loadStore();
+            const en2 = getCharEntry(st2, charKey);
+            en2.diaries.unshift({
+              id: `dr_${Date.now()}`,
+              kind: "letter",
+              title: res.title || "깜짝 편지",
+              content: res.content,
+              turn: en2.totalTurnsSeen,
+              createdAt: Date.now(),
+            });
+            if (res.relation) en2.relationSummary = res.relation;
+            saveStore(st2);
+            playSfx("save");
+            toastr?.success?.(`💌 ${displayName}에게서 깜짝 편지가 도착했어요!`);
+          })
+          .catch((e) => console.warn("[정실노트] 깜짝 편지 실패:", e))
+          .finally(() => autoLetterInFlight.delete(charKey));
+      }
+    }
+  }
 }
 
 /* ==================== 채팅방 연동 & 위젯 ==================== */
@@ -3918,6 +4026,22 @@ function initSettingsPanel() {
       if (s.sfxEnabled) playSfx("blip");
     };
   }
+  const autoDiaryChk = document.getElementById("fsb_auto_diary_date");
+  if (autoDiaryChk) {
+    autoDiaryChk.checked = !!s.autoDiaryOnDateChange;
+    autoDiaryChk.onchange = () => {
+      s.autoDiaryOnDateChange = autoDiaryChk.checked;
+      saveSettingsDebounced();
+    };
+  }
+  const autoLetterChk = document.getElementById("fsb_auto_random_letter");
+  if (autoLetterChk) {
+    autoLetterChk.checked = !!s.autoRandomLetter;
+    autoLetterChk.onchange = () => {
+      s.autoRandomLetter = autoLetterChk.checked;
+      saveSettingsDebounced();
+    };
+  }
   if (typeSel) {
     typeSel.value = s.typingSfxMode || "note";
     typeSel.onchange = () => {
@@ -4121,6 +4245,9 @@ jQuery(async () => {
           en.currentMood = detectMoodFromText(stripInfoBlocks(lastMsg.mes || ""));
         }
         saveStore(st);
+        if (lastMsg && !lastMsg.is_user) {
+          checkAutoDiaryAndLetter(charKey, lastMsg);
+        }
       }
       setTimeout(() => {
         applyInputPlaceholder(true);
