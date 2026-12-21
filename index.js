@@ -855,10 +855,11 @@ async function callProfileAI(messages, maxTokens = 2048, overrideProfileId = "")
   if (!profileId) {
     throw new Error("연결된 API 프로필이 없습니다. 연결 설정을 확인해주세요.");
   }
+  const safeMaxTokens = Math.max(Number(maxTokens) || 0, 4096);
   const res = await service.sendRequest(
     profileId,
     messages,
-    maxTokens,
+    safeMaxTokens,
     { stream: false, extractData: true, includePreset: false, includeInstruct: false },
     {}
   );
