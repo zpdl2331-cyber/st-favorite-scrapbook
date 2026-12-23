@@ -1766,3 +1766,111 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* ==================== 🫧 턴사이 연동 탭 ==================== */
+.fsb_tabs.has-6-tabs {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.fsb_tabs.has-6-tabs .fsb_tab_btn {
+  padding: 7px 2px 8px 2px !important;
+  font-size: 0.75em !important;
+}
+.fsb_ts_toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.fsb_ts_chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.fsb_ts_chip {
+  width: auto !important;
+  min-width: max-content !important;
+  white-space: nowrap !important;
+  padding: 4px 9px !important;
+  font-size: 0.78em !important;
+  border-radius: 999px !important;
+  opacity: 0.78;
+}
+.fsb_ts_chip.active {
+  opacity: 1 !important;
+  background: var(--fsb-accent-soft, rgba(255, 140, 185, 0.2)) !important;
+  border-color: var(--fsb-accent, #ff7fb2) !important;
+  font-weight: 700 !important;
+}
+.fsb_ts_search {
+  width: 100%;
+  font-size: 0.86em;
+  padding: 6px 10px;
+}
+.fsb_ts_list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.fsb_ts_card {
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.26));
+  background: color-mix(in srgb, var(--SmartThemeBlurTintColor, rgba(30, 32, 42, 0.5)) 65%, transparent);
+  border-radius: 12px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fsb_ts_card.is-queued {
+  border-color: rgba(244, 185, 66, 0.85) !important;
+  box-shadow: 0 0 0 1px rgba(244, 185, 66, 0.28);
+}
+.fsb_ts_card_head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fsb_ts_cat {
+  display: inline-block;
+  font-size: 0.75em;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.fsb_ts_cat.is-char { background: rgba(200, 146, 255, 0.2); }
+.fsb_ts_cat.is-gaze { background: rgba(255, 143, 184, 0.2); }
+.fsb_ts_cat.is-persona { background: rgba(99, 216, 180, 0.2); }
+.fsb_ts_cat.is-world { background: rgba(96, 184, 255, 0.2); }
+.fsb_ts_cat.is-scene { background: rgba(245, 185, 105, 0.2); }
+.fsb_ts_date {
+  font-size: 0.74em;
+  opacity: 0.65;
+}
+.fsb_ts_title {
+  font-weight: 700;
+  font-size: 0.96em;
+  line-height: 1.35;
+}
+.fsb_ts_body {
+  font-size: 0.88em;
+  line-height: 1.62;
+  white-space: pre-wrap;
+  opacity: 0.93;
+}
+.fsb_ts_actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.fsb_ts_actions .menu_button {
+  width: auto !important;
+  min-width: max-content !important;
+  white-space: nowrap !important;
+}
+.fsb_ts_queue_btn.is-queued {
+  background: rgba(244, 185, 66, 0.25) !important;
+  border-color: rgba(244, 185, 66, 0.8) !important;
+}

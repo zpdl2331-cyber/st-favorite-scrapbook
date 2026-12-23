@@ -225,6 +225,7 @@ function mergeCharEntries(srv, loc) {
     scraps: mergeById(srv.scraps, loc.scraps),
     diaries: mergeById(srv.diaries, loc.diaries),
     photos: mergeById(srv.photos, loc.photos),
+    turnsideItems: mergeById(srv.turnsideItems, loc.turnsideItems),
     talkHistory: (srv.talkHistory?.length ? srv.talkHistory : loc.talkHistory) || [],
   };
 }
@@ -303,6 +304,7 @@ function getCharEntry(store, charKey) {
       scraps: [],
       diaries: [],
       photos: [],
+      turnsideItems: [],
       relationSummary: "",
       currentMood: "normal",
       lastWhisper: "",
@@ -313,6 +315,7 @@ function getCharEntry(store, charKey) {
   if (!Array.isArray(entry.scraps)) entry.scraps = [];
   if (!Array.isArray(entry.diaries)) entry.diaries = [];
   if (!Array.isArray(entry.photos)) entry.photos = [];
+  if (!Array.isArray(entry.turnsideItems)) entry.turnsideItems = [];
   if (!Array.isArray(entry.talkHistory)) entry.talkHistory = [];
   if (!entry.badgeMode) entry.badgeMode = "both";
   if (entry.placeholder === undefined) entry.placeholder = "";
@@ -3754,7 +3757,9 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
-  let activeTab = ["bookshelf", "diary", "timeline", "custom"].includes(initialTab) ? initialTab : "cards"; // cards | bookshelf | diary | timeline | custom
+  let activeTab = ["bookshelf", "diary", "timeline", "turnside", "custom"].includes(initialTab) ? initialTab : "cards"; // cards | bookshelf | diary | timeline | turnside | custom
+  let tsFilterCat = "all";
+  let tsSearchQuery = "";
   let diarySubTab = "diary"; // diary | pov
   let timelineScrollTop = 0;
   let highlightScrapId = "";
@@ -3794,6 +3799,9 @@ async function openScrapbookModal(initialTab = "cards") {
       }
       return true;
     });
+
+    const showTurnSideTab = Boolean(window.TurnSideAPI?.isAvailable || (entry.turnsideItems && entry.turnsideItems.length > 0));
+    if (activeTab === "turnside" && !showTurnSideTab) activeTab = "cards";
 
     modal.classList.toggle("fsb_fullscreen", isFullscreen);
     applyAccentVars(modal, entry.accentColor);
@@ -3865,7 +3873,7 @@ async function openScrapbookModal(initialTab = "cards") {
         }
       </div>
 
-      <div class="fsb_tabs">
+      <div class="fsb_tabs ${showTurnSideTab ? "has-6-tabs" : ""}">
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "cards" ? "active" : ""}" data-tab="cards">
           <span class="fsb_tab_ico">💌</span>
           <span class="fsb_tab_txt">스크랩</span>
@@ -3882,6 +3890,14 @@ async function openScrapbookModal(initialTab = "cards") {
           <span class="fsb_tab_ico">🎬</span>
           <span class="fsb_tab_txt">연대기</span>
         </button>
+        ${
+          showTurnSideTab
+            ? `<button type="button" class="menu_button fsb_tab_btn ${activeTab === "turnside" ? "active" : ""}" data-tab="turnside">
+                <span class="fsb_tab_ico">🫧</span>
+                <span class="fsb_tab_txt">턴사이${(entry.turnsideItems?.length || 0) > 0 ? ` (${entry.turnsideItems.length})` : ""}</span>
+              </button>`
+            : ""
+        }
         <button type="button" class="menu_button fsb_tab_btn ${activeTab === "custom" ? "active" : ""}" data-tab="custom">
           <span class="fsb_tab_ico">🎨</span>
           <span class="fsb_tab_txt">꾸미기</span>
@@ -4107,9 +4123,165 @@ async function openScrapbookModal(initialTab = "cards") {
       renderBookshelfTab(body, entry, displayName, scraps);
     } else if (activeTab === "diary" || activeTab === "timeline") {
       renderDiaryTab(body, entry, displayName, activeTab === "timeline");
+    } else if (activeTab === "turnside") {
+      renderTurnSideTab(body, entry, displayName);
     } else {
       renderCustomTab(body, entry);
     }
+  }
+
+
+  function getTsCategoryMeta(cat) {
+    if (cat === "world") return { label: "📻 바깥세상", cls: "is-world" };
+    if (cat === "gaze") return { label: "👀 캐릭터 시선", cls: "is-gaze" };
+    if (cat === "persona") return { label: "🫧 페르소나 TMI", cls: "is-persona" };
+    if (cat === "char") return { label: "🎭 캐릭터 TMI", cls: "is-char" };
+    return { label: "🔍 소소한 발견", cls: "is-scene" };
+  }
+
+  function formatTsBodyHtml(str) {
+    return escapeHtml(str || "")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/__(.+?)__/g, "<strong>$1</strong>")
+      .replace(/(?<!\*)\*([^\s*][^*]*?[^\s*]|[^\s*])\*(?!\*)/g, "<em>$1</em>")
+      .replace(/~~(.+?)~~/g, "<del>$1</del>");
+  }
+
+  function renderTurnSideTab(body, entry, displayName) {
+    const allItems = (entry.turnsideItems || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const hasTurnSideApi = Boolean(window.TurnSideAPI?.isAvailable && typeof window.TurnSideAPI.toggleQueue === "function");
+    const isCurrentCharSelected = selectedKey === getCurrentCharKey();
+
+    const cats = [
+      { key: "all", label: `전체 (${allItems.length})` },
+      { key: "char", label: "🎭 TMI" },
+      { key: "gaze", label: "👀 시선" },
+      { key: "persona", label: "🫧 페르소나" },
+      { key: "scene", label: "🔍 발견" },
+      { key: "world", label: "📻 바깥" },
+    ];
+
+    const filteredTs = allItems.filter((it) => {
+      if (tsFilterCat !== "all" && (it.category || "char") !== tsFilterCat) return false;
+      if (tsSearchQuery.trim()) {
+        const q = tsSearchQuery.trim().toLowerCase();
+        const hay = `${it.title || ""} ${it.content || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    body.innerHTML = `
+      <div class="fsb_ts_toolbar">
+        <div class="fsb_ts_chips">
+          ${cats
+            .map(
+              (c) =>
+                `<button type="button" class="menu_button fsb_ts_chip ${tsFilterCat === c.key ? "active" : ""}" data-ts-cat="${c.key}">${c.label}</button>`
+            )
+            .join("")}
+        </div>
+        <input type="text" id="fsb_ts_search" class="text_pole fsb_ts_search" placeholder="보관한 턴사이 조각 검색..." value="${escapeHtml(tsSearchQuery)}" />
+      </div>
+      <div class="fsb_ts_list">
+        ${
+          filteredTs.length === 0
+            ? `<div class="fsb_empty_box">
+                ${
+                  allItems.length === 0
+                    ? `아직 <b>${escapeHtml(displayName)}</b>의 보관된 턴사이 조각이 없어요.<br/>🫧 턴사이 카드에서 <b>💌 보관</b> 버튼을 누르면 여기에 영구 보관됩니다!`
+                    : `조건에 맞는 보관 조각이 없어요.`
+                }
+              </div>`
+            : filteredTs
+                .map((it) => {
+                  const meta = getTsCategoryMeta(it.category);
+                  const queued = hasTurnSideApi && isCurrentCharSelected && Boolean(window.TurnSideAPI.isQueued?.(it.id));
+                  return `
+                    <div class="fsb_ts_card ${queued ? "is-queued" : ""}" data-ts-id="${escapeHtml(it.id)}">
+                      <div class="fsb_ts_card_head">
+                        <span class="fsb_ts_cat ${meta.cls}">${meta.label}</span>
+                        <span class="fsb_ts_date">${formatDateKo(it.createdAt || Date.now())}</span>
+                      </div>
+                      <div class="fsb_ts_title">${escapeHtml(it.title || "턴사이 조각")}</div>
+                      <div class="fsb_ts_body">${formatTsBodyHtml(it.content)}</div>
+                      <div class="fsb_ts_actions">
+                        ${
+                          hasTurnSideApi && isCurrentCharSelected
+                            ? `<button type="button" class="menu_button fsb_mini_btn fsb_ts_queue_btn ${queued ? "is-queued" : ""}">${queued ? "✅ 예약 취소" : "📌 다음 턴 1회 넣기"}</button>`
+                            : ""
+                        }
+                        <button type="button" class="menu_button fsb_mini_btn fsb_ts_copy_btn" title="복사">📋 복사</button>
+                        <button type="button" class="menu_button fsb_mini_btn fsb_ts_del_btn" title="삭제">🗑️</button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")
+        }
+      </div>
+    `;
+
+    body.querySelectorAll(".fsb_ts_chip").forEach((chip) => {
+      chip.onclick = () => {
+        playSfx("blip");
+        tsFilterCat = chip.getAttribute("data-ts-cat") || "all";
+        renderTurnSideTab(body, entry, displayName);
+      };
+    });
+
+    const searchInput = body.querySelector("#fsb_ts_search");
+    if (searchInput) {
+      searchInput.oninput = (e) => {
+        tsSearchQuery = e.target.value || "";
+        const pos = searchInput.selectionStart;
+        renderTurnSideTab(body, entry, displayName);
+        const again = body.querySelector("#fsb_ts_search");
+        if (again) {
+          again.focus();
+          try { again.setSelectionRange(pos, pos); } catch {}
+        }
+      };
+    }
+
+    body.querySelectorAll(".fsb_ts_card").forEach((card) => {
+      const id = card.getAttribute("data-ts-id");
+      const found = allItems.find((x) => x.id === id);
+      if (!found) return;
+
+      card.querySelector(".fsb_ts_queue_btn")?.addEventListener("click", () => {
+        if (!window.TurnSideAPI?.toggleQueue) return;
+        const nowQueued = window.TurnSideAPI.toggleQueue({
+          id: found.id,
+          category: found.category || "char",
+          title: found.title || "",
+          content: found.content || "",
+        });
+        if (nowQueued) {
+          toastr?.success?.("다음 메시지를 보낼 때 1회 자연스럽게 반영됩니다.", "🫧 턴사이 × 💌 정실노트");
+        }
+        renderTurnSideTab(body, entry, displayName);
+      });
+
+      card.querySelector(".fsb_ts_copy_btn")?.addEventListener("click", async () => {
+        playSfx("blip");
+        try {
+          await navigator.clipboard.writeText(found.content || "");
+          toastr?.success?.("클립보드에 복사했어요!");
+        } catch {
+          toastr?.info?.("복사에 실패했어요.");
+        }
+      });
+
+      card.querySelector(".fsb_ts_del_btn")?.addEventListener("click", () => {
+        playSfx("blip");
+        const st = loadStore();
+        const en = getCharEntry(st, selectedKey);
+        en.turnsideItems = (en.turnsideItems || []).filter((x) => x.id !== id);
+        saveStore(st);
+        renderModal();
+      });
+    });
   }
 
   function renderBookshelfTab(body, entry, displayName, scraps) {
@@ -5556,3 +5728,54 @@ jQuery(async () => {
     );
   }
 });
+
+/* ==================== 🫧 턴사이 연동 브릿지 (선택적 연동) ==================== */
+window.FavoriteNoteAPI = globalThis.FavoriteNoteAPI = {
+  isAvailable: true,
+  hasTurnSideItem(itemId) {
+    const charKey = getCurrentCharKey();
+    if (!charKey || !itemId) return false;
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    return (en.turnsideItems || []).some((x) => x.id === itemId);
+  },
+  saveTurnSideItem(item) {
+    const charKey = getCurrentCharKey();
+    if (!charKey || !item?.content) return { ok: false, reason: "no_char" };
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    const id = item.id || `ts_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const record = {
+      id,
+      icon: item.icon || "sparkle",
+      category: item.category || "char",
+      title: String(item.title || item.label || "턴사이 조각").trim(),
+      content: String(item.content || "").trim(),
+      createdAt: item.timestamp || Date.now(),
+    };
+    const idx = en.turnsideItems.findIndex((x) => x.id === id);
+    if (idx !== -1) {
+      en.turnsideItems[idx] = record;
+    } else {
+      en.turnsideItems.unshift(record);
+    }
+    saveStore(st);
+    return { ok: true, id, charName: getDisplayName(en) };
+  },
+  removeTurnSideItem(itemId) {
+    const charKey = getCurrentCharKey();
+    if (!charKey || !itemId) return false;
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    const before = en.turnsideItems.length;
+    en.turnsideItems = en.turnsideItems.filter((x) => x.id !== itemId);
+    if (en.turnsideItems.length !== before) {
+      saveStore(st);
+      return true;
+    }
+    return false;
+  },
+  openTurnSideTab() {
+    openScrapbookModal("turnside");
+  },
+};
