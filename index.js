@@ -2498,18 +2498,25 @@ function injectMessageButtons() {
   });
 }
 
-async function showPovResultPopup(charKey, displayName, mesid, initialText, initialMeta = null) {
+async function showPovResultPopup(charKey, displayName, mesid, initialText, initialMeta = null, savedPovId = null) {
   let generatedText = initialText || "";
   let meta = initialMeta || { summary: "", tags: [] };
+  let activePovId = savedPovId || null;
+  let deletedByUser = false;
+
   const box = document.createElement("div");
   box.className = "fsb_pov_popup";
   box.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-      <b>🪞 ${escapeHtml(displayName)}의 내면 독백</b>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <b>🪞 ${escapeHtml(displayName)}의 내면 독백</b>
+        ${activePovId ? `<span style="font-size:0.78em;opacity:0.85;">✅ 자동 소장됨</span>` : ""}
+      </div>
       <div class="fsb_btn_row">
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_ai_meta">✨ 상황·태그 자동추천</button>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_fs">⛶ 크게 보기</button>
+        ${activePovId ? `<button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_delete">🗑️ 소장 취소</button>` : ""}
       </div>
     </div>
     <div class="fsb_pov_meta_inputs">
@@ -2526,6 +2533,28 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     const isFull = popupEl.classList.toggle("fsb_fullscreen_popup");
     e.currentTarget.textContent = isFull ? "🗗 원래 크기" : "⛶ 크게 보기";
   };
+
+  const delBtn = box.querySelector("#fsb_pov_delete");
+  if (delBtn) {
+    delBtn.onclick = () => {
+      if (!activePovId) return;
+      const st = loadStore();
+      const en = getCharEntry(st, charKey);
+      const beforeLen = en.diaries.length;
+      en.diaries = en.diaries.filter((d) => d.id !== activePovId);
+      if (en.diaries.length !== beforeLen) {
+        saveStore(st);
+      }
+      deletedByUser = true;
+      activePovId = null;
+      playSfx("blip");
+      toastr?.info?.("내면 독백 소장을 취소했어요.");
+      const popupEl = box.closest("dialog, .popup, popup");
+      const cancelBtn = popupEl?.querySelector?.(".popup-button-cancel");
+      if (cancelBtn) cancelBtn.click();
+      else popupEl?.close?.();
+    };
+  }
 
   const sumInput = box.querySelector("#fsb_pov_summary");
   const tagInput = box.querySelector("#fsb_pov_tags");
@@ -2556,7 +2585,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     const prevBody = bodyEl ? bodyEl.textContent : "";
     const jobKey = `pov_regen:${charKey}:${mesid}`;
     const job = beginCancellableJob(jobKey, () => {
-      regenBtn.textContent = "🔄 다시 생성";
+      regenBtn.textContent = "🔄 다시 쓰기";
       if (bodyEl) bodyEl.textContent = prevBody;
     });
     if (!job) return;
@@ -2568,22 +2597,31 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
       if (job.cancelled) return;
       generatedText = nextText;
       if (bodyEl) bodyEl.textContent = generatedText || "내용을 생성하지 못했습니다.";
+      if (activePovId && generatedText) {
+        const st = loadStore();
+        const en = getCharEntry(st, charKey);
+        const found = en.diaries.find((d) => d.id === activePovId);
+        if (found) {
+          found.content = generatedText;
+          saveStore(st);
+        }
+      }
       playSfx("next");
     } catch (err) {
       if (!job.cancelled && bodyEl) bodyEl.textContent = `생성 실패: ${err?.message || "오류"}`;
     } finally {
       finishCancellableJob(jobKey, job);
-      if (!job.cancelled) regenBtn.textContent = "🔄 다시 생성";
+      if (!job.cancelled) regenBtn.textContent = "🔄 다시 쓰기";
     }
   };
 
   const saveIt = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
-    okButton: "📖 내면 독백에 소장하기",
+    okButton: activePovId ? "💾 제목·태그 저장" : "📖 내면 독백에 소장하기",
     cancelButton: "닫기",
     wide: true,
   });
 
-  if (saveIt && generatedText) {
+  if (saveIt && !deletedByUser && generatedText) {
     const summaryVal = sumInput?.value?.trim() || "";
     const tagsVal = (tagInput?.value || "")
       .split(/[,\s]+/)
@@ -2594,19 +2632,30 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     const detectedTs = parseMessageSendDate(msg);
     const st = loadStore();
     const en = getCharEntry(st, charKey);
-    en.diaries.unshift({
-      id: `pov_${Date.now()}`,
-      kind: "pov",
-      title: summaryVal || `${displayName}의 내면 독백`,
-      summary: summaryVal,
-      tags: tagsVal,
-      content: generatedText,
-      turn: en.totalTurnsSeen,
-      createdAt: detectedTs || Date.now(),
-    });
-    saveStore(st);
-    playSfx("save");
-    toastr?.success?.("[일기·연대기 → 내면 독백]에 소장했어요!");
+    const existing = activePovId ? en.diaries.find((d) => d.id === activePovId) : null;
+    if (existing) {
+      existing.title = summaryVal || `${displayName}의 내면 독백`;
+      existing.summary = summaryVal;
+      existing.tags = tagsVal;
+      existing.content = generatedText;
+      saveStore(st);
+      playSfx("save");
+      toastr?.success?.("내면 독백 제목·태그를 저장했어요!");
+    } else {
+      en.diaries.unshift({
+        id: `pov_${Date.now()}`,
+        kind: "pov",
+        title: summaryVal || `${displayName}의 내면 독백`,
+        summary: summaryVal,
+        tags: tagsVal,
+        content: generatedText,
+        turn: en.totalTurnsSeen,
+        createdAt: detectedTs || Date.now(),
+      });
+      saveStore(st);
+      playSfx("save");
+      toastr?.success?.("[일기·연대기 → 내면 독백]에 소장했어요!");
+    }
   }
 }
 
@@ -2650,20 +2699,39 @@ async function openPovMirrorPopup(mesid, btnEl) {
     }
     const meta = await summarizePovMeta(displayName, text);
     if (job.cancelled) return;
+
+    // 생성 완료 즉시 자동 소장 (알림을 놓치거나 팝업을 닫아도 안전하게 보존)
+    const msg = chat?.[mesid];
+    const detectedTs = parseMessageSendDate(msg);
+    const povId = `pov_${Date.now()}`;
+    const st = loadStore();
+    const en = getCharEntry(st, charKey);
+    en.diaries.unshift({
+      id: povId,
+      kind: "pov",
+      title: meta?.summary || `${displayName}의 내면 독백`,
+      summary: meta?.summary || "",
+      tags: Array.isArray(meta?.tags) ? meta.tags : [],
+      content: text,
+      turn: en.totalTurnsSeen,
+      createdAt: detectedTs || Date.now(),
+    });
+    saveStore(st);
+
     if (iconEl) iconEl.textContent = "🪞";
     playSfx("save");
     if (typeof toastr !== "undefined") {
       toastr.success(
-        `🪞 ${displayName}의 내면 독백 도착! (클릭해서 읽기)`,
+        `🪞 ${displayName}의 내면 독백 자동 소장 완료! (클릭해서 읽기)`,
         "",
         {
           timeOut: 15000,
           extendedTimeOut: 5000,
-          onclick: () => showPovResultPopup(charKey, displayName, mesid, text, meta),
+          onclick: () => showPovResultPopup(charKey, displayName, mesid, text, meta, povId),
         }
       );
     } else {
-      showPovResultPopup(charKey, displayName, mesid, text, meta);
+      showPovResultPopup(charKey, displayName, mesid, text, meta, povId);
     }
   } catch (err) {
     if (job.cancelled) return;
