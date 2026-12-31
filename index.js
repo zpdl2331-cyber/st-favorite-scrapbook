@@ -1929,7 +1929,7 @@ function renderMemoryWidget() {
     <div class="fsb-w-top-row">
       <div class="fsb-w-left">
         ${leftBadgeHtml}
-        <div class="fsb-w-stats">${escapeHtml(displayName)} · ${entry.totalTurnsSeen}턴 · 💌 ${scraps.length}</div>
+        <div class="fsb-w-stats">${escapeHtml(displayName)} · 누적 ${entry.totalTurnsSeen}턴 · 💌 ${scraps.length}</div>
       </div>
       <div class="fsb-w-actions">
         <button type="button" class="fsb-w-icon-btn fsb-w-pick-toggle" title="방금 턴 대사·명서술 골라 담기">✨</button>
@@ -4407,7 +4407,7 @@ async function openScrapbookModal(initialTab = "cards") {
                 })
                 .join("")}
             </select>
-            <div class="fsb_sub_stats">${entry.totalTurnsSeen}턴 · 저장된 순간 ${allScraps.length}개</div>
+            <div class="fsb_sub_stats">누적 ${entry.totalTurnsSeen}턴 · 저장된 순간 ${allScraps.length}개</div>
             <div class="fsb_chat_filter_bar">
               <select class="fsb_chat_filter_sel" id="fsb_chat_filter_sel" title="채팅방별 기록 골라보기">
                 <option value="all" ${activeChatFilter === "all" ? "selected" : ""}>📂 전체 채팅</option>
