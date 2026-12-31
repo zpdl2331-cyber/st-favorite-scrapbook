@@ -62,6 +62,7 @@ let widgetHiddenSession = false;
 let currentQuoteIndex = 0;
 let chatObserver = null;
 let audioCtx = null;
+let liveChatId = "";
 const SFX_BASE_URL = new URL("./sounds/", import.meta.url).href;
 const SFX_MAP = {
   blip: "blip.mp3",
@@ -288,7 +289,7 @@ function getCurrentCharKey() {
 }
 
 function getCurrentChatId() {
-  const raw = getContext?.()?.chatId || characters?.[this_chid]?.chat || "";
+  const raw = getContext?.()?.chatId || liveChatId || characters?.[this_chid]?.chat || "";
   return String(raw).replace(/\.jsonl$/i, "").trim();
 }
 
@@ -299,9 +300,17 @@ function getItemChatId(item) {
 function formatDefaultChatLabel(chatId) {
   const s = String(chatId || "").trim();
   if (!s) return "기본 채팅";
-  const m = s.match(/(\d{4})-(\d{2})-(\d{2})[@\s]+(\d{1,2})h\s*(\d{1,2})m/i);
-  if (m) {
-    return `${m[2]}/${m[3]} ${m[4].padStart(2, "0")}:${m[5].padStart(2, "0")} 채팅`;
+  const branchMatch = s.match(/Branch\s*#(\d+)/i);
+  const tsMatch = s.match(/(\d{4})-(\d{2})-(\d{2})[@\s]+(\d{1,2})h\s*(\d{1,2})m(?:\s*(\d{1,2})s)?/i);
+  if (branchMatch) {
+    const timeStr = tsMatch
+      ? ` · ${tsMatch[2]}/${tsMatch[3]} ${tsMatch[4].padStart(2, "0")}:${tsMatch[5].padStart(2, "0")}`
+      : "";
+    return `분기 #${branchMatch[1]}${timeStr}`;
+  }
+  if (tsMatch) {
+    const secStr = tsMatch[6] ? `:${tsMatch[6].padStart(2, "0")}` : "";
+    return `${tsMatch[2]}/${tsMatch[3]} ${tsMatch[4].padStart(2, "0")}:${tsMatch[5].padStart(2, "0")}${secStr} 채팅`;
   }
   return s.length > 24 ? `${s.slice(0, 22)}…` : s;
 }
@@ -3887,7 +3896,8 @@ async function openScrapbookModal(initialTab = "cards") {
     const visualUrl = getCharacterVisualUrl(entry);
     const allScraps = entry.scraps || [];
     const allDiaries = entry.diaries || [];
-    const curChatId = selectedKey === curKey ? getCurrentChatId() : "";
+    const liveCurKey = getCurrentCharKey();
+    const curChatId = selectedKey === liveCurKey ? getCurrentChatId() : "";
     const resolvedChatId =
       activeChatFilter === "current"
         ? curChatId
@@ -5808,7 +5818,12 @@ jQuery(async () => {
   setTimeout(migrateLocalPhotosToServer, 1200);
 
   if (eventSource && event_types) {
-    eventSource.on(event_types.CHAT_CHANGED, () => {
+    eventSource.on(event_types.CHAT_CHANGED, (chatIdArg) => {
+      if (typeof chatIdArg === "string" && chatIdArg.trim()) {
+        liveChatId = chatIdArg.replace(/\.jsonl$/i, "").trim();
+      } else {
+        liveChatId = "";
+      }
       waitPanelOpen = false;
       inlineTalkOpen = false;
       waitData = null;
