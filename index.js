@@ -3953,6 +3953,28 @@ async function openScrapbookModal(initialTab = "cards") {
                 .join("")}
             </select>
             <div class="fsb_sub_stats">${entry.totalTurnsSeen}턴 · 저장된 순간 ${allScraps.length}개</div>
+            <div class="fsb_chat_filter_bar">
+              <select class="fsb_chat_filter_sel" id="fsb_chat_filter_sel" title="채팅방별 기록 골라보기">
+                <option value="all" ${activeChatFilter === "all" ? "selected" : ""}>📂 전체 채팅</option>
+                ${
+                  curChatId
+                    ? `<option value="current" ${activeChatFilter === "current" ? "selected" : ""}>📍 현재 채팅방 · ${escapeHtml(getChatDisplayLabel(entry, curChatId))}</option>`
+                    : ""
+                }
+                ${recordedChatIds
+                  .filter((cid) => cid !== curChatId)
+                  .map(
+                    (cid) =>
+                      `<option value="${escapeHtml(cid)}" ${activeChatFilter === cid ? "selected" : ""}>💬 ${escapeHtml(getChatDisplayLabel(entry, cid))}</option>`
+                  )
+                  .join("")}
+              </select>
+              ${
+                resolvedChatId
+                  ? `<button type="button" class="fsb_chat_alias_btn" id="fsb_chat_alias_btn" title="이 채팅방 별명 수정">✏️</button>`
+                  : ""
+              }
+            </div>
           </div>
         </div>
         <div class="fsb_header_right">
@@ -4035,33 +4057,6 @@ async function openScrapbookModal(initialTab = "cards") {
           <span class="fsb_tab_txt">꾸미기</span>
         </button>
       </div>
-
-      ${
-        ["cards", "bookshelf", "diary", "timeline"].includes(activeTab)
-          ? `<div class="fsb_chat_filter_bar">
-              <select class="text_pole fsb_chat_filter_sel" id="fsb_chat_filter_sel">
-                <option value="all" ${activeChatFilter === "all" ? "selected" : ""}>📂 전체 채팅</option>
-                ${
-                  curChatId
-                    ? `<option value="current" ${activeChatFilter === "current" ? "selected" : ""}>📍 현재 채팅방 · ${escapeHtml(getChatDisplayLabel(entry, curChatId))}</option>`
-                    : ""
-                }
-                ${recordedChatIds
-                  .filter((cid) => cid !== curChatId)
-                  .map(
-                    (cid) =>
-                      `<option value="${escapeHtml(cid)}" ${activeChatFilter === cid ? "selected" : ""}>💬 ${escapeHtml(getChatDisplayLabel(entry, cid))}</option>`
-                  )
-                  .join("")}
-              </select>
-              ${
-                resolvedChatId
-                  ? `<button type="button" class="menu_button fsb_mini_btn fsb_chat_alias_btn" id="fsb_chat_alias_btn" title="이 채팅방 별명 수정">✏️ 이름</button>`
-                  : ""
-              }
-            </div>`
-          : ""
-      }
 
       <div id="fsb_tab_body"></div>
     `;
