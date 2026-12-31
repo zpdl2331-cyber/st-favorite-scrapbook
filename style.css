@@ -1874,3 +1874,24 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   background: rgba(244, 185, 66, 0.25) !important;
   border-color: rgba(244, 185, 66, 0.8) !important;
 }
+
+/* Per-chat filter bar */
+.fsb_chat_filter_bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.fsb_chat_filter_sel {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.fsb_chat_alias_btn {
+  width: auto !important;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 5px 10px !important;
+}

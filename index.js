@@ -227,6 +227,7 @@ function mergeCharEntries(srv, loc) {
     photos: mergeById(srv.photos, loc.photos),
     turnsideItems: mergeById(srv.turnsideItems, loc.turnsideItems),
     talkHistory: (srv.talkHistory?.length ? srv.talkHistory : loc.talkHistory) || [],
+    chatAliases: { ...(loc.chatAliases || {}), ...(srv.chatAliases || {}) },
   };
 }
 
@@ -286,6 +287,30 @@ function getCurrentCharKey() {
   return characters[this_chid].avatar || String(this_chid);
 }
 
+function getCurrentChatId() {
+  const raw = getContext?.()?.chatId || characters?.[this_chid]?.chat || "";
+  return String(raw).replace(/\.jsonl$/i, "").trim();
+}
+
+function getItemChatId(item) {
+  return String(item?.chatId || item?.chatFile || "").replace(/\.jsonl$/i, "").trim();
+}
+
+function formatDefaultChatLabel(chatId) {
+  const s = String(chatId || "").trim();
+  if (!s) return "기본 채팅";
+  const m = s.match(/(\d{4})-(\d{2})-(\d{2})[@\s]+(\d{1,2})h\s*(\d{1,2})m/i);
+  if (m) {
+    return `${m[2]}/${m[3]} ${m[4].padStart(2, "0")}:${m[5].padStart(2, "0")} 채팅`;
+  }
+  return s.length > 24 ? `${s.slice(0, 22)}…` : s;
+}
+
+function getChatDisplayLabel(entry, chatId) {
+  const alias = entry?.chatAliases?.[chatId];
+  return alias && String(alias).trim() ? String(alias).trim() : formatDefaultChatLabel(chatId);
+}
+
 function getCharEntry(store, charKey) {
   if (!charKey) return null;
   if (!store.chars[charKey]) {
@@ -309,6 +334,7 @@ function getCharEntry(store, charKey) {
       currentMood: "normal",
       lastWhisper: "",
       talkHistory: [],
+      chatAliases: {},
     };
   }
   const entry = store.chars[charKey];
@@ -317,6 +343,7 @@ function getCharEntry(store, charKey) {
   if (!Array.isArray(entry.photos)) entry.photos = [];
   if (!Array.isArray(entry.turnsideItems)) entry.turnsideItems = [];
   if (!Array.isArray(entry.talkHistory)) entry.talkHistory = [];
+  if (!entry.chatAliases || typeof entry.chatAliases !== "object") entry.chatAliases = {};
   if (!entry.badgeMode) entry.badgeMode = "both";
   if (entry.placeholder === undefined) entry.placeholder = "";
   if (entry.placeholderRotate === undefined) entry.placeholderRotate = true;
@@ -1245,6 +1272,7 @@ async function checkAutoDiaryAndLetter(charKey, lastMsg) {
               content: res.content,
               turn: en2.totalTurnsSeen,
               createdAt: Date.now(),
+              chatId: getCurrentChatId(),
             });
             if (res.relation) en2.relationSummary = res.relation;
             saveStore(st2);
@@ -1281,6 +1309,7 @@ async function checkAutoDiaryAndLetter(charKey, lastMsg) {
               content: res.content,
               turn: en2.totalTurnsSeen,
               createdAt: Date.now(),
+              chatId: getCurrentChatId(),
             });
             if (res.relation) en2.relationSummary = res.relation;
             saveStore(st2);
@@ -2021,6 +2050,7 @@ function renderWaitHighlightPanel(widget, charKey, displayName) {
       tags: [waitTab === "dialogue" ? "#명대사" : "#명서술"],
       memo: "",
       createdAt: Date.now(),
+      chatId: getCurrentChatId(),
     });
     saveStore(st);
     waitSavedKeys.add(k);
@@ -2651,6 +2681,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
         content: generatedText,
         turn: en.totalTurnsSeen,
         createdAt: detectedTs || Date.now(),
+        chatId: getCurrentChatId(),
       });
       saveStore(st);
       playSfx("save");
@@ -2715,6 +2746,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
       content: text,
       turn: en.totalTurnsSeen,
       createdAt: detectedTs || Date.now(),
+      chatId: getCurrentChatId(),
     });
     saveStore(st);
 
@@ -3098,6 +3130,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     memo: wrap.querySelector("#fsb_save_memo").value.trim(),
     tags: Array.from(selectedTags),
     chatFile: curChatFile,
+    chatId: getCurrentChatId() || curChatFile,
     mesid: Number.isFinite(Number(mesid)) ? Number(mesid) : null,
   });
   saveStore(latestStore);
@@ -3825,6 +3858,7 @@ async function openScrapbookModal(initialTab = "cards") {
   }
 
   let selectedKey = curKey && store.chars[curKey] ? curKey : mergedKeys[0];
+  let activeChatFilter = "all";
   let activeTab = ["bookshelf", "diary", "timeline", "turnside", "custom"].includes(initialTab) ? initialTab : "cards"; // cards | bookshelf | diary | timeline | turnside | custom
   let tsFilterCat = "all";
   let tsSearchQuery = "";
@@ -3851,7 +3885,37 @@ async function openScrapbookModal(initialTab = "cards") {
     const entry = getCharEntry(latestStore, selectedKey);
     const displayName = getDisplayName(entry);
     const visualUrl = getCharacterVisualUrl(entry);
-    const scraps = entry.scraps || [];
+    const allScraps = entry.scraps || [];
+    const allDiaries = entry.diaries || [];
+    const curChatId = selectedKey === curKey ? getCurrentChatId() : "";
+    const resolvedChatId =
+      activeChatFilter === "current"
+        ? curChatId
+        : activeChatFilter === "all"
+          ? ""
+          : activeChatFilter;
+
+    // 최근 사용 순으로 기록된 채팅방 목록 수집
+    const chatLatestTs = new Map();
+    [...allScraps, ...allDiaries].forEach((item) => {
+      const cid = getItemChatId(item);
+      if (!cid) return;
+      const ts = Number(item.createdAt) || 0;
+      if (!chatLatestTs.has(cid) || ts > chatLatestTs.get(cid)) {
+        chatLatestTs.set(cid, ts);
+      }
+    });
+    const recordedChatIds = Array.from(chatLatestTs.keys()).sort(
+      (a, b) => (chatLatestTs.get(b) || 0) - (chatLatestTs.get(a) || 0)
+    );
+
+    const matchesChatFilter = (item) => {
+      if (activeChatFilter === "all") return true;
+      if (!resolvedChatId) return false;
+      return getItemChatId(item) === resolvedChatId;
+    };
+
+    const scraps = allScraps.filter(matchesChatFilter);
     if (!Array.isArray(modal._whisperHistory)) modal._whisperHistory = [];
     const talkHistory = entry.talkHistory || [];
 
@@ -3888,7 +3952,7 @@ async function openScrapbookModal(initialTab = "cards") {
                 })
                 .join("")}
             </select>
-            <div class="fsb_sub_stats">${entry.totalTurnsSeen}턴 · 저장된 순간 ${scraps.length}개</div>
+            <div class="fsb_sub_stats">${entry.totalTurnsSeen}턴 · 저장된 순간 ${allScraps.length}개</div>
           </div>
         </div>
         <div class="fsb_header_right">
@@ -3972,16 +4036,86 @@ async function openScrapbookModal(initialTab = "cards") {
         </button>
       </div>
 
+      ${
+        ["cards", "bookshelf", "diary", "timeline"].includes(activeTab)
+          ? `<div class="fsb_chat_filter_bar">
+              <select class="text_pole fsb_chat_filter_sel" id="fsb_chat_filter_sel">
+                <option value="all" ${activeChatFilter === "all" ? "selected" : ""}>📂 전체 채팅</option>
+                ${
+                  curChatId
+                    ? `<option value="current" ${activeChatFilter === "current" ? "selected" : ""}>📍 현재 채팅방 · ${escapeHtml(getChatDisplayLabel(entry, curChatId))}</option>`
+                    : ""
+                }
+                ${recordedChatIds
+                  .filter((cid) => cid !== curChatId)
+                  .map(
+                    (cid) =>
+                      `<option value="${escapeHtml(cid)}" ${activeChatFilter === cid ? "selected" : ""}>💬 ${escapeHtml(getChatDisplayLabel(entry, cid))}</option>`
+                  )
+                  .join("")}
+              </select>
+              ${
+                resolvedChatId
+                  ? `<button type="button" class="menu_button fsb_mini_btn fsb_chat_alias_btn" id="fsb_chat_alias_btn" title="이 채팅방 별명 수정">✏️ 이름</button>`
+                  : ""
+              }
+            </div>`
+          : ""
+      }
+
       <div id="fsb_tab_body"></div>
     `;
 
     modal.querySelector("#fsb_modal_char_sel").onchange = (e) => {
       playSfx("blip");
       selectedKey = e.target.value;
+      activeChatFilter = "all";
       activeTag = "전체";
       searchQuery = "";
       renderModal();
     };
+
+    const chatFilterSel = modal.querySelector("#fsb_chat_filter_sel");
+    if (chatFilterSel) {
+      chatFilterSel.onchange = (e) => {
+        playSfx("blip");
+        activeChatFilter = e.target.value || "all";
+        cardsVisibleLimit = 50;
+        renderModal();
+      };
+    }
+
+    const chatAliasBtn = modal.querySelector("#fsb_chat_alias_btn");
+    if (chatAliasBtn && resolvedChatId) {
+      chatAliasBtn.onclick = async () => {
+        playSfx("blip");
+        const box = document.createElement("div");
+        box.style.cssText = "display:flex;flex-direction:column;gap:8px;text-align:left;";
+        box.innerHTML = `
+          <div><b>💬 채팅방 별명 설정</b></div>
+          <div style="font-size:12px;opacity:0.78;">비워두고 저장하면 원래 이름으로 돌아가요.</div>
+          <input type="text" id="fsb_alias_input" class="text_pole" placeholder="예: 본편, 분기점 2, 현대 AU" />
+        `;
+        const inp = box.querySelector("#fsb_alias_input");
+        inp.value = entry.chatAliases?.[resolvedChatId] || "";
+        const ok = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
+          okButton: "저장",
+          cancelButton: "취소",
+        });
+        if (!ok) return;
+        const nextAlias = inp.value.trim();
+        const st2 = loadStore();
+        const en2 = getCharEntry(st2, selectedKey);
+        if (nextAlias) {
+          en2.chatAliases[resolvedChatId] = nextAlias;
+        } else {
+          delete en2.chatAliases[resolvedChatId];
+        }
+        saveStore(st2);
+        playSfx("save");
+        renderModal();
+      };
+    }
 
     modal.querySelector("#fsb_toggle_widget").onclick = () => {
       s.showMemoryWidget = !s.showMemoryWidget;
@@ -4190,7 +4324,7 @@ async function openScrapbookModal(initialTab = "cards") {
     } else if (activeTab === "bookshelf") {
       renderBookshelfTab(body, entry, displayName, scraps);
     } else if (activeTab === "diary" || activeTab === "timeline") {
-      renderDiaryTab(body, entry, displayName, activeTab === "timeline");
+      renderDiaryTab(body, entry, displayName, activeTab === "timeline", matchesChatFilter);
     } else if (activeTab === "turnside") {
       renderTurnSideTab(body, entry, displayName);
     } else {
@@ -4508,13 +4642,14 @@ async function openScrapbookModal(initialTab = "cards") {
     }
   }
 
-  function renderDiaryTab(body, entry, displayName, isTimelineOnly = false) {
-    const diaries = entry.diaries || [];
+  function renderDiaryTab(body, entry, displayName, isTimelineOnly = false, chatFilterFn = null) {
+    const filterFn = typeof chatFilterFn === "function" ? chatFilterFn : () => true;
+    const diaries = (entry.diaries || []).filter(filterFn);
     const diaryOnly = diaries.filter((d) => d.kind !== "pov" && d.kind !== "letter");
     const letterOnly = diaries.filter((d) => d.kind === "letter");
     const povOnly = diaries.filter((d) => d.kind === "pov");
     const timeline = [
-      ...(entry.scraps || []).map((s) => ({
+      ...(entry.scraps || []).filter(filterFn).map((s) => ({
         tlId: `tl_sc_${s.id}`,
         ts: s.createdAt,
         label: s.contextSnapshot?.items?.length ? "💌 명장면 📌" : "💌 명장면",
@@ -4788,6 +4923,7 @@ async function openScrapbookModal(initialTab = "cards") {
           content: res.content || "",
           turn: en.totalTurnsSeen,
           createdAt: Date.now(),
+          chatId: getCurrentChatId(),
         });
         if (res.relation) en.relationSummary = res.relation;
         saveStore(st);
