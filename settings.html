@@ -43,11 +43,19 @@
             <span>RP 날짜 바뀔 때마다 자동 비밀 일기</span>
           </label>
         </div>
-        <div class="fsb-setting-row" style="margin-bottom:0;">
+        <div class="fsb-setting-row">
           <label class="checkbox_label" for="fsb_auto_random_letter">
             <input id="fsb_auto_random_letter" type="checkbox" />
             <span>가끔 캐릭터가 먼저 깜짝 편지 보내기</span>
           </label>
+        </div>
+        <div class="fsb-setting-row" style="margin-bottom:0;">
+          <label for="fsb_turn_display_mode">📊 턴 수 표시 방식</label>
+          <select id="fsb_turn_display_mode" class="text_pole">
+            <option value="total">누적 턴 (캐릭터 전체)</option>
+            <option value="chat">현재 채팅방만</option>
+            <option value="off">표시 안 함 (숨기기)</option>
+          </select>
         </div>
       </div>
 
