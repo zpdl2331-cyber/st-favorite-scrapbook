@@ -3881,9 +3881,69 @@ async function openScrapbookModal(initialTab = "cards") {
   let isFullscreen = false;
   let modalTalkOpen = false;
   let cardsVisibleLimit = 50;
-  const openTimelineMonths = new Set();
+  let openTimelineMonths = new Set();
   const openTimelineDays = new Set();
   let timelineInitKey = "";
+
+  async function openMoveChatPopup(itemKind, itemId) {
+    playSfx("blip");
+    const st = loadStore();
+    const en = getCharEntry(st, selectedKey);
+    const list = itemKind === "scrap" ? en.scraps : en.diaries;
+    const target = list.find((x) => x.id === itemId);
+    if (!target) return;
+
+    const liveCurKey = getCurrentCharKey();
+    const curChatId = selectedKey === liveCurKey ? getCurrentChatId() : "";
+    const chatIds = new Set();
+    if (curChatId) chatIds.add(curChatId);
+    [...(en.scraps || []), ...(en.diaries || [])].forEach((x) => {
+      const cid = getItemChatId(x);
+      if (cid) chatIds.add(cid);
+    });
+
+    const curItemCid = getItemChatId(target);
+    const box = document.createElement("div");
+    box.style.cssText = "display:flex;flex-direction:column;gap:8px;text-align:left;";
+    box.innerHTML = `
+      <div><b>📂 채팅방 이동 · 지정</b></div>
+      <div style="font-size:12px;opacity:0.78;">이 기록을 어느 채팅방에 넣어둘까요?</div>
+      <select id="fsb_move_chat_sel" class="text_pole">
+        <option value="" ${!curItemCid ? "selected" : ""}>📂 미분류 (전체 채팅에만 표시)</option>
+        ${
+          curChatId
+            ? `<option value="${escapeHtml(curChatId)}" ${curItemCid === curChatId ? "selected" : ""}>📍 현재 채팅방 · ${escapeHtml(getChatDisplayLabel(en, curChatId))}</option>`
+            : ""
+        }
+        ${Array.from(chatIds)
+          .filter((cid) => cid !== curChatId)
+          .map(
+            (cid) =>
+              `<option value="${escapeHtml(cid)}" ${curItemCid === cid ? "selected" : ""}>💬 ${escapeHtml(getChatDisplayLabel(en, cid))}</option>`
+          )
+          .join("")}
+      </select>
+    `;
+
+    const ok = await callGenericPopup(box, POPUP_TYPE.CONFIRM, "", {
+      okButton: "이동",
+      cancelButton: "취소",
+    });
+    if (!ok) return;
+
+    const chosen = box.querySelector("#fsb_move_chat_sel")?.value || "";
+    const st2 = loadStore();
+    const en2 = getCharEntry(st2, selectedKey);
+    const list2 = itemKind === "scrap" ? en2.scraps : en2.diaries;
+    const t2 = list2.find((x) => x.id === itemId);
+    if (!t2) return;
+    t2.chatId = chosen;
+    if (itemKind === "scrap") t2.chatFile = chosen;
+    saveStore(st2);
+    playSfx("save");
+    toastr?.success?.("채팅방을 옮겼어요!");
+    renderModal();
+  }
 
   const modal = document.createElement("div");
   modal.className = "fsb_modal";
@@ -4688,6 +4748,7 @@ async function openScrapbookModal(initialTab = "cards") {
             <div class="fsb_card_actions_left">
               ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_toggle">${isExp ? "▲ 접기" : "▼ 펼치기"}</button>` : ""}
               ${d.kind === "pov" ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_meta">🏷️ 상황·태그</button>` : ""}
+              <button type="button" class="menu_button fsb_mini_btn fsb_d_move" title="채팅방 이동/지정">📂 방 이동</button>
             </div>
             <div class="fsb_card_actions_right">
               <button type="button" class="menu_button fsb_mini_btn fsb_d_del">🗑️</button>
@@ -5004,6 +5065,10 @@ async function openScrapbookModal(initialTab = "cards") {
           }
         };
       }
+      const dMoveBtn = row.querySelector(".fsb_d_move");
+      if (dMoveBtn) {
+        dMoveBtn.onclick = () => openMoveChatPopup("diary", did);
+      }
       row.querySelector(".fsb_d_del").onclick = () => {
         playSfx("blip");
         const st = loadStore();
@@ -5058,6 +5123,7 @@ async function openScrapbookModal(initialTab = "cards") {
                         ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_act_expand">${isExp ? "▲" : "▼"}</button>` : ""}
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_ctx" title="앞뒤 장면 소설처럼 회상하기">${sc.contextSnapshot?.items?.length ? "📖📌" : "📖"}</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_edit" title="태그·메모·날짜 수정">✏️</button>
+                        <button type="button" class="menu_button fsb_mini_btn fsb_act_move" title="채팅방 이동/지정">📂</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_copy" title="복사">📋</button>
                         <button type="button" class="menu_button fsb_mini_btn fsb_act_del" title="삭제">🗑️</button>
                       </div>
@@ -5152,6 +5218,10 @@ async function openScrapbookModal(initialTab = "cards") {
             openContextViewerPopup(selectedKey, targetSc, () => renderModal());
           }
         };
+      }
+      const moveBtn = cardEl.querySelector(".fsb_act_move");
+      if (moveBtn) {
+        moveBtn.onclick = () => openMoveChatPopup("scrap", scId);
       }
       cardEl.querySelector(".fsb_act_edit").onclick = async () => {
         playSfx("blip");
