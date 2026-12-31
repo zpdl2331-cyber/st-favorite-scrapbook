@@ -757,7 +757,9 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   flex-direction: column;
   gap: 10px;
   text-align: left;
-  min-width: min(360px, 86vw);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .fsb_tag_mgr_add {
   display: flex;
@@ -766,6 +768,14 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
 }
 .fsb_tag_mgr_add input {
   flex: 1;
+  min-width: 0;
+}
+.fsb_tag_mgr_wrap .fsb_mini_btn,
+.fsb_tag_label_row .fsb_mini_btn {
+  width: auto !important;
+  min-width: max-content !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
 }
 .fsb_tag_mgr_opt {
   display: flex;

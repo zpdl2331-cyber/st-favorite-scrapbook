@@ -422,7 +422,7 @@ async function openTagManagerPopup(onUpdated) {
   const box = document.createElement("div");
   box.className = "fsb_tag_mgr_wrap";
   box.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
       <b>🏷️ 태그 목록 관리</b>
       <span class="fsb_hint">직접 입력한 태그도 자동 저장돼요</span>
     </div>
