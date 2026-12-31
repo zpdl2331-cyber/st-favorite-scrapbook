@@ -1117,7 +1117,7 @@ function getActiveProfileId(overrideId = "") {
   return extension_settings?.connectionManager?.selectedProfile || "";
 }
 
-async function callProfileAI(messages, maxTokens = 2048, overrideProfileId = "") {
+async function callProfileAI(messages, maxTokens = 2048, overrideProfileId = "", reqOpts = {}) {
   const ctx = getContext();
   const service = ctx?.ConnectionManagerRequestService;
   if (!service?.sendRequest) {
@@ -1132,14 +1132,19 @@ async function callProfileAI(messages, maxTokens = 2048, overrideProfileId = "")
     profileId,
     messages,
     safeMaxTokens,
-    { stream: false, extractData: true, includePreset: false, includeInstruct: false },
+    {
+      stream: false,
+      extractData: true,
+      includePreset: Boolean(reqOpts.includePreset),
+      includeInstruct: Boolean(reqOpts.includeInstruct),
+    },
     {}
   );
   const text = typeof res === "string" ? res : res?.content || res?.text || "";
   return String(text || "").trim();
 }
 
-async function translateText(text) {
+async function translateText(text, overrideProfileId = "") {
   const clean = String(text || "").trim();
   if (!clean) return "";
   const sys = [
@@ -1152,7 +1157,8 @@ async function translateText(text) {
       { role: "system", content: sys },
       { role: "user", content: clean },
     ],
-    4096
+    4096,
+    overrideProfileId
   );
 }
 
@@ -1366,33 +1372,97 @@ async function rerollLastMiniTalk(charKey, btnEl, onDone) {
   }
 }
 
+function detectChatLanguageAndTranslation(liveChat, mesid) {
+  const arr = Array.isArray(liveChat) ? liveChat : [];
+  const endIdx = Math.min(arr.length, Number(mesid) + 1);
+  const recentAi = [];
+  for (let i = endIdx - 1; i >= 0 && recentAi.length < 3; i--) {
+    const m = arr[i];
+    if (m && !m.is_user && m.mes) recentAi.push(m);
+  }
+  const combinedRaw = recentAi
+    .map((m) => stripInfoBlocks(m.mes || "") || String(m.mes || ""))
+    .join("\n");
+  const koCount = (combinedRaw.match(/[가-힣]/g) || []).length;
+  const enCount = (combinedRaw.match(/[A-Za-z]/g) || []).length;
+  const isKoreanOutput = koCount >= 15 && koCount >= enCount * 0.25;
+
+  const hasTranslatedMsg = recentAi.some(
+    (m) =>
+      (m?.extra?.glm_translation && m.extra.glm_translation !== m.mes) ||
+      (m?.extra?.display_text && m.extra.display_text !== m.mes)
+  );
+  const beignetEnabled = Boolean(extension_settings?.glm_fast_translator?.enabled);
+  const usesTranslator = hasTranslatedMsg || (!isKoreanOutput && beignetEnabled);
+
+  return { isKoreanOutput, usesTranslator };
+}
+
+function getPreferredTranslatorProfileId() {
+  const beignetProf = extension_settings?.glm_fast_translator?.profileId;
+  if (beignetProf) return beignetProf;
+  return getSettings().profileId || "";
+}
+
 async function generatePovMirror(charKey, mesid) {
-  const ch = characters.find((c) => (c.avatar || "") === charKey);
+  const chars = getLiveCharacters();
+  const liveChat = getLiveChat();
+  const ch = chars.find((c) => (c.avatar || "") === charKey);
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
   const s = getSettings();
   const povProf = s.povProfileId || extension_settings?.connectionManager?.selectedProfile || "";
 
-  const endIdx = Math.min(Array.isArray(chat) ? chat.length : 0, Number(mesid) + 1);
+  const endIdx = Math.min(liveChat.length, Number(mesid) + 1);
   const startIdx = Math.max(0, endIdx - 8);
-  const sceneText = (Array.isArray(chat) ? chat.slice(startIdx, endIdx) : [])
+  const sceneText = liveChat
+    .slice(startIdx, endIdx)
     .map((m) => {
-      const who = m.is_user ? "유저" : m.name || entry.name;
+      const who = m.is_user ? "User" : m.name || entry.name;
       return `${who}: ${stripInfoBlocks(m.mes || "").slice(0, 700)}`;
     })
     .join("\n\n");
 
-  const prompt = [
-    `당신은 '${ch?.name || entry.name}' 본인입니다. RP를 잠깐 멈추고, 아래 장면에서의 속마음과 감각을 캐릭터 특유의 어조와 성격 그대로 '1인칭 시점'으로 길고 깊이 있게 한국어 소설(외전)처럼 서술하세요.`,
-    `캐릭터 설명: ${(ch?.description || "").slice(0, 900)}`,
-    `성격: ${(ch?.personality || "").slice(0, 400)}`,
-    "",
-    `해당 장면:\n${sceneText}`,
-    "",
-    "OOC 설명이나 메타 코멘트 없이, 오직 캐릭터의 1인칭 내면 독백과 감정 묘사만 풍부하게 작성하세요:",
-  ].join("\n");
+  const { isKoreanOutput, usesTranslator } = detectChatLanguageAndTranslation(liveChat, mesid);
 
-  return await callProfileAI([{ role: "user", content: prompt }], 4096, povProf);
+  const prompt = isKoreanOutput
+    ? [
+        `당신은 '${ch?.name || entry.name}' 본인입니다. RP를 잠깐 멈추고, 아래 장면에서의 속마음과 감각을 현재 프리셋의 문체·어조와 캐릭터의 성격 그대로 '1인칭 시점'으로 길고 깊이 있게 한국어 소설(외전)처럼 서술하세요.`,
+        `캐릭터 설명: ${(ch?.description || "").slice(0, 900)}`,
+        `성격: ${(ch?.personality || "").slice(0, 400)}`,
+        "",
+        `해당 장면:\n${sceneText}`,
+        "",
+        "중요: 상태창, 인포블럭, HUD, OOC 설명이나 메타 코멘트는 절대 출력하지 말고, 오직 캐릭터의 1인칭 내면 독백과 감정 묘사만 풍부하게 작성하세요.",
+      ].join("\n")
+    : [
+        `You are '${ch?.name || entry.name}'. Pause the roleplay and write an in-depth, evocative first-person internal monologue (side-story POV) capturing your thoughts, emotions, and sensory reactions during the scene below.`,
+        "Write strictly in the same language and prose style as the RP messages below (English) and follow the active preset's writing style and voice.",
+        `Character Description: ${(ch?.description || "").slice(0, 900)}`,
+        `Personality: ${(ch?.personality || "").slice(0, 400)}`,
+        "",
+        `Scene:\n${sceneText}`,
+        "",
+        "IMPORTANT: Do NOT output any status blocks, info blocks, HUD, HTML tags, OOC notes, or meta commentary. Output only the character's rich first-person inner monologue.",
+      ].join("\n");
+
+  const raw = await callProfileAI([{ role: "user", content: prompt }], 4096, povProf, { includePreset: true });
+  const stripped = stripInfoBlocks(raw);
+  const cleanPov = stripped || String(raw || "").trim();
+  if (!cleanPov) return { content: "", originalContent: "", wasTranslated: false };
+
+  if (!isKoreanOutput && usesTranslator) {
+    try {
+      const translated = await translateText(cleanPov, getPreferredTranslatorProfileId());
+      if (translated) {
+        return { content: translated, originalContent: cleanPov, wasTranslated: true };
+      }
+    } catch (e) {
+      console.warn("[정실노트] 내면 독백 자동 번역 실패, 원문 표시:", e);
+    }
+  }
+
+  return { content: cleanPov, originalContent: "", wasTranslated: false };
 }
 
 async function summarizePovMeta(displayName, povText) {
@@ -2784,8 +2854,10 @@ function injectMessageButtons() {
   });
 }
 
-async function showPovResultPopup(charKey, displayName, mesid, initialText, initialMeta = null, savedPovId = null) {
+async function showPovResultPopup(charKey, displayName, mesid, initialText, initialMeta = null, savedPovId = null, initialOriginalText = "") {
   let generatedText = initialText || "";
+  let generatedOriginalText = initialOriginalText || "";
+  let showingOriginal = false;
   let meta = initialMeta || { summary: "", tags: [] };
   let activePovId = savedPovId || null;
   let deletedByUser = false;
@@ -2799,6 +2871,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
         ${activePovId ? `<span style="font-size:0.78em;opacity:0.85;">✅ 자동 소장됨</span>` : ""}
       </div>
       <div class="fsb_btn_row">
+        <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_orig_toggle" style="${generatedOriginalText ? "" : "display:none;"}">🔤 원문 보기</button>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_ai_meta">✨ 상황·태그 자동추천</button>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_regen">🔄 다시 쓰기</button>
         <button type="button" class="menu_button fsb_mini_btn" id="fsb_pov_fs">⛶ 크게 보기</button>
@@ -2811,6 +2884,18 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     </div>
     <div class="fsb_pov_popup_body" id="fsb_pov_body">${escapeHtml(generatedText)}</div>
   `;
+
+  const origToggleBtn = box.querySelector("#fsb_pov_orig_toggle");
+  if (origToggleBtn) {
+    origToggleBtn.onclick = () => {
+      if (!generatedOriginalText) return;
+      playSfx("blip");
+      showingOriginal = !showingOriginal;
+      const bodyEl = box.querySelector("#fsb_pov_body");
+      if (bodyEl) bodyEl.textContent = showingOriginal ? generatedOriginalText : generatedText;
+      origToggleBtn.textContent = showingOriginal ? "🇰🇷 번역 보기" : "🔤 원문 보기";
+    };
+  }
 
   box.querySelector("#fsb_pov_fs").onclick = (e) => {
     playSfx("blip");
@@ -2879,9 +2964,15 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
     regenBtn.textContent = "⏳ 취소";
     if (bodyEl) bodyEl.textContent = `⏳ ${displayName}의 1인칭 속마음을 다시 쓰는 중입니다... (다시 누르면 취소)`;
     try {
-      const nextText = await generatePovMirror(charKey, mesid);
+      const nextRes = await generatePovMirror(charKey, mesid);
       if (job.cancelled) return;
-      generatedText = nextText;
+      generatedText = nextRes?.content || "";
+      generatedOriginalText = nextRes?.originalContent || "";
+      showingOriginal = false;
+      if (origToggleBtn) {
+        origToggleBtn.style.display = generatedOriginalText ? "" : "none";
+        origToggleBtn.textContent = "🔤 원문 보기";
+      }
       if (bodyEl) bodyEl.textContent = generatedText || "내용을 생성하지 못했습니다.";
       if (activePovId && generatedText) {
         const st = loadStore();
@@ -2889,6 +2980,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
         const found = en.diaries.find((d) => d.id === activePovId);
         if (found) {
           found.content = generatedText;
+          found.originalContent = generatedOriginalText;
           saveStore(st);
         }
       }
@@ -2914,7 +3006,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
       .map((t) => t.trim())
       .filter(Boolean)
       .map((t) => (t.startsWith("#") ? t : `#${t}`));
-    const msg = chat?.[mesid];
+    const msg = getLiveChat()?.[mesid];
     const detectedTs = parseMessageSendDate(msg);
     const st = loadStore();
     const en = getCharEntry(st, charKey);
@@ -2924,6 +3016,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
       existing.summary = summaryVal;
       existing.tags = tagsVal;
       existing.content = generatedText;
+      existing.originalContent = generatedOriginalText;
       saveStore(st);
       playSfx("save");
       toastr?.success?.("내면 독백 제목·태그를 저장했어요!");
@@ -2935,6 +3028,7 @@ async function showPovResultPopup(charKey, displayName, mesid, initialText, init
         summary: summaryVal,
         tags: tagsVal,
         content: generatedText,
+        originalContent: generatedOriginalText,
         turn: en.totalTurnsSeen,
         createdAt: detectedTs || Date.now(),
         chatId: getCurrentChatId(),
@@ -2984,8 +3078,10 @@ async function openPovMirrorPopup(mesid, btnEl) {
   toastr?.info?.(`🪞 ${displayName}의 내면 독백을 뒤에서 작성 중이에요! (거울 아이콘을 다시 누르면 취소)`);
 
   try {
-    const text = await generatePovMirror(charKey, mesid);
+    const povRes = await generatePovMirror(charKey, mesid);
     if (job.cancelled) return;
+    const text = povRes?.content || "";
+    const origText = povRes?.originalContent || "";
     if (!text) {
       if (iconEl) iconEl.textContent = "🪞";
       toastr?.warning?.("내면 독백을 생성하지 못했습니다.");
@@ -2995,7 +3091,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
     if (job.cancelled) return;
 
     // 생성 완료 즉시 자동 소장 (알림을 놓치거나 팝업을 닫아도 안전하게 보존)
-    const msg = chat?.[mesid];
+    const msg = getLiveChat()?.[mesid];
     const detectedTs = parseMessageSendDate(msg);
     const povId = `pov_${Date.now()}`;
     const st = loadStore();
@@ -3007,6 +3103,7 @@ async function openPovMirrorPopup(mesid, btnEl) {
       summary: meta?.summary || "",
       tags: Array.isArray(meta?.tags) ? meta.tags : [],
       content: text,
+      originalContent: origText,
       turn: en.totalTurnsSeen,
       createdAt: detectedTs || Date.now(),
       chatId: getCurrentChatId(),
@@ -3022,11 +3119,11 @@ async function openPovMirrorPopup(mesid, btnEl) {
         {
           timeOut: 15000,
           extendedTimeOut: 5000,
-          onclick: () => showPovResultPopup(charKey, displayName, mesid, text, meta, povId),
+          onclick: () => showPovResultPopup(charKey, displayName, mesid, text, meta, povId, origText),
         }
       );
     } else {
-      showPovResultPopup(charKey, displayName, mesid, text, meta, povId);
+      showPovResultPopup(charKey, displayName, mesid, text, meta, povId, origText);
     }
   } catch (err) {
     if (job.cancelled) return;
@@ -5035,6 +5132,7 @@ async function openScrapbookModal(initialTab = "cards") {
           <div class="fsb_card_actions">
             <div class="fsb_card_actions_left">
               ${isLong ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_toggle">${isExp ? "▲ 접기" : "▼ 펼치기"}</button>` : ""}
+              ${d.kind === "pov" && d.originalContent ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_orig">🔤 원문</button>` : ""}
               ${d.kind === "pov" ? `<button type="button" class="menu_button fsb_mini_btn fsb_d_meta">🏷️ 상황·태그</button>` : ""}
               <button type="button" class="menu_button fsb_mini_btn fsb_d_move" title="채팅방 이동/지정">📂 방 이동</button>
             </div>
@@ -5307,6 +5405,19 @@ async function openScrapbookModal(initialTab = "cards") {
           if (expandedCards.has(did)) expandedCards.delete(did);
           else expandedCards.add(did);
           renderModal();
+        };
+      }
+      const origBtn = row.querySelector(".fsb_d_orig");
+      if (origBtn) {
+        let showingOrig = false;
+        origBtn.onclick = () => {
+          const cur = diaries.find((x) => x.id === did);
+          const contentEl = row.querySelector(".fsb_diary_content");
+          if (!cur?.originalContent || !contentEl) return;
+          playSfx("blip");
+          showingOrig = !showingOrig;
+          contentEl.textContent = showingOrig ? String(cur.originalContent).trim() : String(cur.content || "").trim();
+          origBtn.textContent = showingOrig ? "🇰🇷 번역" : "🔤 원문";
         };
       }
       const metaBtn = row.querySelector(".fsb_d_meta");
