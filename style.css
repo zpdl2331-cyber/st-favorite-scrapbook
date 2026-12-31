@@ -746,6 +746,63 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   max-width: 210px;
   min-width: 130px;
 }
+.fsb_tag_label_row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.fsb_tag_mgr_wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  min-width: min(360px, 86vw);
+}
+.fsb_tag_mgr_add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.fsb_tag_mgr_add input {
+  flex: 1;
+}
+.fsb_tag_mgr_opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84em;
+  opacity: 0.88;
+  cursor: pointer;
+}
+.fsb_tag_mgr_list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.fsb_tag_mgr_row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
+}
+.fsb_tag_mgr_name {
+  font-size: 0.9em;
+  font-weight: 600;
+  word-break: break-all;
+}
+.fsb_tag_mgr_btns {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
 
 /* 포토카드 그리드 */
 .fsb_card_grid {

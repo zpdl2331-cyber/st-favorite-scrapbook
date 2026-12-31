@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS = {
   autoRandomLetter: false,
   profileId: "",
   povProfileId: "",
+  savedTags: null,
 };
 
 const PRESET_TAGS = ["#심쿵", "#명대사", "#명서술", "#감정선", "#긴장감", "#웃참"];
@@ -283,14 +284,246 @@ function saveStore(store) {
   }
 }
 
+function getLiveCharacters() {
+  const ctxChars = getContext?.()?.characters;
+  if (Array.isArray(ctxChars) && ctxChars.length > 0) return ctxChars;
+  return Array.isArray(characters) ? characters : [];
+}
+
+function getLiveChat() {
+  const ctxChat = getContext?.()?.chat;
+  if (Array.isArray(ctxChat)) return ctxChat;
+  return Array.isArray(chat) ? chat : [];
+}
+
+function getLiveChid() {
+  const ctxId = getContext?.()?.characterId;
+  if (ctxId !== undefined && ctxId !== null && ctxId !== "") {
+    const n = Number(ctxId);
+    if (!Number.isNaN(n) && n >= 0) return n;
+  }
+  if (this_chid !== undefined && this_chid !== null && this_chid !== "") {
+    const n = Number(this_chid);
+    if (!Number.isNaN(n) && n >= 0) return n;
+  }
+  return null;
+}
+
 function getCurrentCharKey() {
-  if (this_chid === undefined || this_chid === null || !characters[this_chid]) return null;
-  return characters[this_chid].avatar || String(this_chid);
+  if (getContext?.()?.groupId) return null;
+  const chid = getLiveChid();
+  if (chid === null) return null;
+  const chars = getLiveCharacters();
+  const ch = chars[chid];
+  if (!ch) return null;
+  return ch.avatar || String(chid);
 }
 
 function getCurrentChatId() {
-  const raw = getContext?.()?.chatId || liveChatId || characters?.[this_chid]?.chat || "";
+  const chid = getLiveChid();
+  const chars = getLiveCharacters();
+  const raw = getContext?.()?.chatId || liveChatId || (chid !== null ? chars?.[chid]?.chat : "") || "";
   return String(raw).replace(/\.jsonl$/i, "").trim();
+}
+
+function normalizeTag(raw) {
+  const cleaned = String(raw || "").trim().replace(/^#+/, "").trim();
+  return cleaned ? `#${cleaned}` : "";
+}
+
+function getSavedTags() {
+  const s = getSettings();
+  if (!Array.isArray(s.savedTags)) {
+    s.savedTags = [...PRESET_TAGS];
+    saveSettingsDebounced();
+  }
+  return s.savedTags;
+}
+
+function addSavedTags(tags) {
+  const list = getSavedTags();
+  let changed = false;
+  (Array.isArray(tags) ? tags : [tags]).forEach((raw) => {
+    const tag = normalizeTag(raw);
+    if (tag && !list.includes(tag)) {
+      list.push(tag);
+      changed = true;
+    }
+  });
+  if (changed) saveSettingsDebounced();
+  return list;
+}
+
+function renameSavedTag(oldTag, newRaw, updateCards = true) {
+  const oldNorm = normalizeTag(oldTag);
+  const newNorm = normalizeTag(newRaw);
+  if (!oldNorm || !newNorm || oldNorm === newNorm) return { ok: false, newTag: oldNorm };
+  const list = getSavedTags();
+  const idx = list.indexOf(oldNorm);
+  if (idx !== -1) {
+    if (list.includes(newNorm)) {
+      list.splice(idx, 1);
+    } else {
+      list[idx] = newNorm;
+    }
+    saveSettingsDebounced();
+  }
+  if (updateCards) {
+    const st = loadStore();
+    let changed = false;
+    Object.values(st.chars || {}).forEach((en) => {
+      (en?.scraps || []).forEach((sc) => {
+        if (!Array.isArray(sc.tags) || !sc.tags.includes(oldNorm)) return;
+        const next = [];
+        sc.tags.forEach((t) => {
+          const mapped = t === oldNorm ? newNorm : t;
+          if (mapped && !next.includes(mapped)) next.push(mapped);
+        });
+        sc.tags = next;
+        changed = true;
+      });
+    });
+    if (changed) saveStore(st);
+  }
+  return { ok: true, newTag: newNorm };
+}
+
+function deleteSavedTag(targetTag, removeFromCards = false) {
+  const norm = normalizeTag(targetTag);
+  if (!norm) return false;
+  const s = getSettings();
+  const list = getSavedTags();
+  const next = list.filter((t) => t !== norm);
+  const listChanged = next.length !== list.length;
+  if (listChanged) {
+    s.savedTags = next;
+    saveSettingsDebounced();
+  }
+  if (removeFromCards) {
+    const st = loadStore();
+    let cardChanged = false;
+    Object.values(st.chars || {}).forEach((en) => {
+      (en?.scraps || []).forEach((sc) => {
+        if (!Array.isArray(sc.tags) || !sc.tags.includes(norm)) return;
+        sc.tags = sc.tags.filter((t) => t !== norm);
+        cardChanged = true;
+      });
+    });
+    if (cardChanged) saveStore(st);
+  }
+  return listChanged;
+}
+
+function restoreDefaultTags() {
+  return addSavedTags(PRESET_TAGS);
+}
+
+async function openTagManagerPopup(onUpdated) {
+  const box = document.createElement("div");
+  box.className = "fsb_tag_mgr_wrap";
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <b>🏷️ 태그 목록 관리</b>
+      <span class="fsb_hint">직접 입력한 태그도 자동 저장돼요</span>
+    </div>
+    <div class="fsb_tag_mgr_add">
+      <input id="fsb_tm_add_input" class="text_pole" type="text" placeholder="새 태그 입력 (예: #고백 #질투)" />
+      <button type="button" class="menu_button fsb_mini_btn" id="fsb_tm_add_btn">+ 추가</button>
+    </div>
+    <label class="fsb_tag_mgr_opt">
+      <input id="fsb_tm_sync_del" type="checkbox" />
+      <span>태그 삭제 시 이미 저장된 카드에서도 함께 빼기</span>
+    </label>
+    <div class="fsb_tag_mgr_list" id="fsb_tm_list"></div>
+    <div style="display:flex;justify-content:flex-end;">
+      <button type="button" class="menu_button fsb_mini_btn" id="fsb_tm_restore">↺ 기본 태그 복원</button>
+    </div>
+  `;
+
+  const listEl = box.querySelector("#fsb_tm_list");
+  const addInput = box.querySelector("#fsb_tm_add_input");
+  const syncDelChk = box.querySelector("#fsb_tm_sync_del");
+
+  const renderList = () => {
+    const tags = getSavedTags();
+    if (tags.length === 0) {
+      listEl.innerHTML = `<div class="fsb_hint" style="padding:12px;text-align:center;">저장된 태그가 없어요. 위에서 추가하거나 기본 태그를 복원해 보세요!</div>`;
+      return;
+    }
+    listEl.innerHTML = tags
+      .map(
+        (t) => `
+      <div class="fsb_tag_mgr_row" data-tag="${escapeHtml(t)}">
+        <span class="fsb_tag_mgr_name">${escapeHtml(t)}</span>
+        <div class="fsb_tag_mgr_btns">
+          <button type="button" class="menu_button fsb_mini_btn fsb_tm_edit" title="이름 수정">✏️</button>
+          <button type="button" class="menu_button fsb_mini_btn fsb_tm_del" title="목록에서 삭제">🗑️</button>
+        </div>
+      </div>`
+      )
+      .join("");
+
+    listEl.querySelectorAll(".fsb_tm_edit").forEach((btn) => {
+      btn.onclick = async () => {
+        playSfx("blip");
+        const row = btn.closest(".fsb_tag_mgr_row");
+        const oldTag = row?.getAttribute("data-tag");
+        if (!oldTag) return;
+        const newVal = await callGenericPopup(`'${oldTag}' 태그의 새 이름을 입력해 주세요. (저장된 카드에도 함께 바뀌어요)`, POPUP_TYPE.INPUT, oldTag);
+        if (newVal === null || newVal === undefined) return;
+        const res = renameSavedTag(oldTag, newVal, true);
+        if (res.ok) {
+          playSfx("save");
+          renderList();
+          onUpdated?.({ type: "rename", oldTag, newTag: res.newTag });
+        }
+      };
+    });
+
+    listEl.querySelectorAll(".fsb_tm_del").forEach((btn) => {
+      btn.onclick = () => {
+        playSfx("blip");
+        const row = btn.closest(".fsb_tag_mgr_row");
+        const targetTag = row?.getAttribute("data-tag");
+        if (!targetTag) return;
+        deleteSavedTag(targetTag, Boolean(syncDelChk?.checked));
+        renderList();
+        onUpdated?.({ type: "delete", tag: targetTag });
+      };
+    });
+  };
+
+  const doAdd = () => {
+    const raw = addInput.value.trim();
+    if (!raw) return;
+    const parts = raw.split(/[,\s]+/).map(normalizeTag).filter(Boolean);
+    if (!parts.length) return;
+    playSfx("save");
+    addSavedTags(parts);
+    addInput.value = "";
+    renderList();
+    onUpdated?.({ type: "add", tags: parts });
+  };
+
+  box.querySelector("#fsb_tm_add_btn").onclick = doAdd;
+  addInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      doAdd();
+    }
+  });
+  box.querySelector("#fsb_tm_restore").onclick = () => {
+    playSfx("save");
+    restoreDefaultTags();
+    renderList();
+    onUpdated?.({ type: "restore" });
+  };
+
+  renderList();
+  await callGenericPopup(box, POPUP_TYPE.TEXT, "", {
+    okButton: "닫기",
+    allowOutsideClick: true,
+  });
 }
 
 function getItemChatId(item) {
@@ -2361,8 +2594,17 @@ function getOrCreateFloatScrapBtn() {
     e.preventDefault();
     e.stopPropagation();
     const selText = lastChatSelection.text;
-    const mesid = lastChatSelection.mesid;
+    let mesid = lastChatSelection.mesid;
     hideFloatScrapBtn();
+    const liveChat = getLiveChat();
+    if (mesid == null || !liveChat[mesid]) {
+      const sel = window.getSelection?.();
+      const anchor = sel?.anchorNode;
+      const el = anchor?.nodeType === 3 ? anchor.parentElement : anchor;
+      const mesNode = el?.closest?.("#chat .mes");
+      const fallbackId = Number(mesNode?.getAttribute("mesid"));
+      if (!Number.isNaN(fallbackId)) mesid = fallbackId;
+    }
     if (mesid == null || !selText) return;
     const mesEl = document.querySelector(`#chat .mes[mesid="${mesid}"]`);
     playSfx("open");
@@ -2495,10 +2737,11 @@ function injectMessageButtons() {
   const charKey = getCurrentCharKey();
   const store = loadStore();
   const entry = charKey ? store.chars[charKey] : null;
+  const liveChat = getLiveChat();
 
   chatEl.querySelectorAll(".mes").forEach((mesEl) => {
     const mesid = Number(mesEl.getAttribute("mesid"));
-    if (Number.isNaN(mesid) || !chat[mesid]) return;
+    if (Number.isNaN(mesid) || !liveChat[mesid]) return;
 
     const btnHost = mesEl.querySelector(".extraMesButtons");
     if (!btnHost) return;
@@ -2512,27 +2755,31 @@ function injectMessageButtons() {
       btn.addEventListener("pointerdown", () => captureChatSelection());
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
+        const liveMesEl = e.currentTarget.closest(".mes") || mesEl;
+        const liveMesId = Number(liveMesEl?.getAttribute("mesid"));
         playSfx("open");
-        openSaveScrapPopup(mesid, mesEl);
+        openSaveScrapPopup(Number.isNaN(liveMesId) ? mesid : liveMesId, liveMesEl);
       });
       btnHost.appendChild(btn);
     }
 
     let povBtn = btnHost.querySelector(".fsb_pov_btn");
-    if (!povBtn && !chat[mesid].is_user) {
+    if (!povBtn && !liveChat[mesid].is_user) {
       povBtn = document.createElement("div");
       povBtn.className = "mes_button fsb_scrap_btn fsb_pov_btn";
       povBtn.innerHTML = `<span class="cat-emoji-icon">🪞</span>`;
       povBtn.title = "이 장면 캐릭터 내면 독백 보기";
       povBtn.addEventListener("click", (e) => {
         e.stopPropagation();
+        const liveMesEl = e.currentTarget.closest(".mes") || mesEl;
+        const liveMesId = Number(liveMesEl?.getAttribute("mesid"));
         playSfx("open");
-        openPovMirrorPopup(mesid, povBtn);
+        openPovMirrorPopup(Number.isNaN(liveMesId) ? mesid : liveMesId, e.currentTarget);
       });
       btnHost.appendChild(povBtn);
     }
 
-    const scraped = isMessageScraped(entry, chat[mesid].mes || "", mesid);
+    const scraped = isMessageScraped(entry, liveChat[mesid].mes || "", mesid);
     btn.classList.toggle("fsb_scraped", scraped);
   });
 }
@@ -2704,10 +2951,17 @@ const povInFlightMap = new Map();
 async function openPovMirrorPopup(mesid, btnEl) {
   const iconEl = btnEl?.querySelector?.(".cat-emoji-icon") || btnEl;
   const charKey = getCurrentCharKey();
-  if (!charKey || !chat[mesid]) {
+  const liveChat = getLiveChat();
+  let resolvedMesId = Number(mesid);
+  if ((!Number.isFinite(resolvedMesId) || !liveChat[resolvedMesId]) && btnEl) {
+    const domId = Number(btnEl.closest?.(".mes")?.getAttribute("mesid"));
+    if (!Number.isNaN(domId)) resolvedMesId = domId;
+  }
+  if (!charKey || !liveChat[resolvedMesId]) {
     toastr?.info?.("캐릭터 채팅방에서만 사용할 수 있어요.");
     return;
   }
+  mesid = resolvedMesId;
   const jobKey = `${charKey}:${mesid}`;
   const existingJob = povInFlightMap.get(jobKey);
   if (existingJob) {
@@ -2867,12 +3121,19 @@ function fromDateInputValue(str, fallbackTs) {
 
 async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   const charKey = getCurrentCharKey();
-  if (!charKey || !chat[mesid]) {
+  const liveChat = getLiveChat();
+  let resolvedMesId = Number(mesid);
+  if ((!Number.isFinite(resolvedMesId) || !liveChat[resolvedMesId]) && mesEl) {
+    const domId = Number(mesEl.getAttribute?.("mesid"));
+    if (!Number.isNaN(domId)) resolvedMesId = domId;
+  }
+  if (!charKey || !liveChat[resolvedMesId]) {
     toastr?.info?.("캐릭터 채팅방에서만 저장할 수 있어요.");
     return;
   }
 
-  const msg = chat[mesid];
+  mesid = resolvedMesId;
+  const msg = liveChat[resolvedMesId];
   const fullOriginal = String(msg.mes || "").trim();
   const cleanOriginal = stripInfoBlocks(fullOriginal) || fullOriginal;
   const liveSel = (window.getSelection?.()?.toString() || "").trim();
@@ -2908,7 +3169,8 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   const store = loadStore();
   const entry = getCharEntry(store, charKey);
   const displayName = getDisplayName(entry);
-  const selectedTags = new Set(["#명대사"]);
+  const initialSavedTags = getSavedTags();
+  const selectedTags = new Set(initialSavedTags.includes("#명대사") ? ["#명대사"] : []);
   const detectedMsgTs = parseMessageSendDate(msg);
   const defaultDateVal = toDateInputValue(detectedMsgTs || Date.now());
 
@@ -2941,11 +3203,12 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     </div>
 
     <div class="fsb_field">
-      <label>태그</label>
-      <div class="fsb_tag_chips" id="fsb_save_tag_chips">
-        ${PRESET_TAGS.map((t) => `<span class="fsb_chip ${t === "#명대사" ? "active" : ""}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join("")}
+      <div class="fsb_tag_label_row">
+        <label style="margin:0;">태그</label>
+        <button type="button" class="menu_button fsb_mini_btn" id="fsb_save_tag_mgr">🏷️ 관리</button>
       </div>
-      <input id="fsb_save_custom_tag" class="text_pole" type="text" placeholder="직접 입력 (예: #고백 #비오는날, 쉼표 구분)" style="margin-top:4px;" />
+      <div class="fsb_tag_chips" id="fsb_save_tag_chips"></div>
+      <input id="fsb_save_custom_tag" class="text_pole" type="text" placeholder="직접 입력 (예: #고백 #비오는날, 자동 저장됨)" style="margin-top:4px;" />
     </div>
 
     <div class="fsb_field">
@@ -3088,19 +3351,40 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     }
   };
 
-  wrap.querySelectorAll("#fsb_save_tag_chips .fsb_chip").forEach((chip) => {
-    chip.onclick = () => {
-      playSfx("blip");
-      const tag = chip.getAttribute("data-tag");
-      if (selectedTags.has(tag)) {
-        selectedTags.delete(tag);
-        chip.classList.remove("active");
-      } else {
-        selectedTags.add(tag);
-        chip.classList.add("active");
+  const saveTagChipsEl = wrap.querySelector("#fsb_save_tag_chips");
+  const renderSaveTagChips = () => {
+    const tags = getSavedTags();
+    saveTagChipsEl.innerHTML = tags.length
+      ? tags.map((t) => `<span class="fsb_chip ${selectedTags.has(t) ? "active" : ""}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join("")
+      : `<span class="fsb_hint">등록된 태그가 없어요. [🏷️ 관리]나 아래 입력창으로 추가해 보세요!</span>`;
+    saveTagChipsEl.querySelectorAll(".fsb_chip").forEach((chip) => {
+      chip.onclick = () => {
+        playSfx("blip");
+        const tag = chip.getAttribute("data-tag");
+        if (selectedTags.has(tag)) {
+          selectedTags.delete(tag);
+          chip.classList.remove("active");
+        } else {
+          selectedTags.add(tag);
+          chip.classList.add("active");
+        }
+      };
+    });
+  };
+  renderSaveTagChips();
+
+  wrap.querySelector("#fsb_save_tag_mgr").onclick = () => {
+    playSfx("blip");
+    openTagManagerPopup((ev) => {
+      if (ev?.type === "rename" && selectedTags.has(ev.oldTag)) {
+        selectedTags.delete(ev.oldTag);
+        selectedTags.add(ev.newTag);
+      } else if (ev?.type === "delete") {
+        selectedTags.delete(ev.tag);
       }
-    };
-  });
+      renderSaveTagChips();
+    });
+  };
 
   const confirmed = await callGenericPopup(wrap, POPUP_TYPE.CONFIRM, "", {
     okButton: "💌 저장하기",
@@ -3118,16 +3402,20 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
   }
 
   const customTagRaw = wrap.querySelector("#fsb_save_custom_tag").value.trim();
+  const newCustomTags = [];
   if (customTagRaw) {
     customTagRaw.split(/[,\s]+/).forEach((t) => {
-      const clean = t.trim();
+      const clean = normalizeTag(t);
       if (!clean) return;
-      selectedTags.add(clean.startsWith("#") ? clean : `#${clean}`);
+      selectedTags.add(clean);
+      newCustomTags.push(clean);
     });
   }
+  if (newCustomTags.length) addSavedTags(newCustomTags);
 
   const finalCreatedAt = fromDateInputValue(wrap.querySelector("#fsb_save_date")?.value, detectedMsgTs || Date.now());
-  const curChatFile = String(characters?.[this_chid]?.chat || "").replace(/\.jsonl$/i, "");
+  const liveChid = getLiveChid();
+  const curChatFile = String((liveChid !== null ? getLiveCharacters()?.[liveChid]?.chat : "") || "").replace(/\.jsonl$/i, "");
   const latestStore = loadStore();
   const latestEntry = getCharEntry(latestStore, charKey);
   latestEntry.scraps.unshift({
@@ -3140,7 +3428,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     tags: Array.from(selectedTags),
     chatFile: curChatFile,
     chatId: getCurrentChatId() || curChatFile,
-    mesid: Number.isFinite(Number(mesid)) ? Number(mesid) : null,
+    mesid: Number.isFinite(resolvedMesId) ? resolvedMesId : null,
   });
   saveStore(latestStore);
 
@@ -5099,6 +5387,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <input id="fsb_search_box" class="text_pole fsb_search_input" type="search" placeholder="대사·메모 검색" value="${escapeHtml(searchQuery)}" />
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_cards_tag_mgr" title="태그 목록 관리">🏷️ 태그 관리</button>
         </div>
       </div>
       ${
@@ -5172,6 +5461,21 @@ async function openScrapbookModal(initialTab = "cards") {
       };
     });
 
+    const cardsTagMgrBtn = body.querySelector("#fsb_cards_tag_mgr");
+    if (cardsTagMgrBtn) {
+      cardsTagMgrBtn.onclick = () => {
+        playSfx("blip");
+        openTagManagerPopup((ev) => {
+          if (ev?.type === "rename" && activeTag === ev.oldTag) {
+            activeTag = ev.newTag;
+          } else if (ev?.type === "delete" && activeTag === ev.tag) {
+            activeTag = "전체";
+          }
+          renderModal();
+        });
+      };
+    }
+
     const searchEl = body.querySelector("#fsb_search_box");
     searchEl.oninput = (e) => {
       searchQuery = e.target.value;
@@ -5225,18 +5529,20 @@ async function openScrapbookModal(initialTab = "cards") {
       }
       cardEl.querySelector(".fsb_act_edit").onclick = async () => {
         playSfx("blip");
-        const curTags = new Set((sc.tags || []).filter((t) => PRESET_TAGS.includes(t)));
-        const customInitial = (sc.tags || []).filter((t) => !PRESET_TAGS.includes(t)).join(" ");
+        const savedTagsList = getSavedTags();
+        const curTags = new Set((sc.tags || []).filter((t) => savedTagsList.includes(t)));
+        const customInitial = (sc.tags || []).filter((t) => !savedTagsList.includes(t)).join(" ");
         const editBox = document.createElement("div");
         editBox.className = "fsb_save_popup";
         editBox.innerHTML = `
           <b>✏️ 태그 · 메모 수정</b>
           <div class="fsb_field">
-            <label>태그</label>
-            <div class="fsb_tag_chips" id="fsb_edit_tag_chips">
-              ${PRESET_TAGS.map((t) => `<span class="fsb_chip ${curTags.has(t) ? "active" : ""}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join("")}
+            <div class="fsb_tag_label_row">
+              <label style="margin:0;">태그</label>
+              <button type="button" class="menu_button fsb_mini_btn" id="fsb_edit_tag_mgr">🏷️ 관리</button>
             </div>
-            <input id="fsb_edit_custom_tag" class="text_pole" type="text" value="${escapeHtml(customInitial)}" placeholder="직접 입력 (예: #고백 #비오는날, 쉼표 구분)" style="margin-top:4px;" />
+            <div class="fsb_tag_chips" id="fsb_edit_tag_chips"></div>
+            <input id="fsb_edit_custom_tag" class="text_pole" type="text" value="${escapeHtml(customInitial)}" placeholder="직접 입력 (예: #고백 #비오는날, 자동 저장됨)" style="margin-top:4px;" />
           </div>
           <div class="fsb_field">
             <label for="fsb_edit_memo">그날의 메모</label>
@@ -5247,19 +5553,41 @@ async function openScrapbookModal(initialTab = "cards") {
             <input id="fsb_edit_date" class="text_pole" type="date" value="${escapeHtml(toDateInputValue(sc.createdAt))}" />
           </div>
         `;
-        editBox.querySelectorAll("#fsb_edit_tag_chips .fsb_chip").forEach((chip) => {
-          chip.onclick = () => {
-            playSfx("blip");
-            const t = chip.getAttribute("data-tag");
-            if (curTags.has(t)) {
-              curTags.delete(t);
-              chip.classList.remove("active");
-            } else {
-              curTags.add(t);
-              chip.classList.add("active");
+        const editChipsEl = editBox.querySelector("#fsb_edit_tag_chips");
+        const renderEditTagChips = () => {
+          const tags = getSavedTags();
+          editChipsEl.innerHTML = tags.length
+            ? tags.map((t) => `<span class="fsb_chip ${curTags.has(t) ? "active" : ""}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join("")
+            : `<span class="fsb_hint">등록된 태그가 없어요. [🏷️ 관리]나 아래 입력창으로 추가해 보세요!</span>`;
+          editChipsEl.querySelectorAll(".fsb_chip").forEach((chip) => {
+            chip.onclick = () => {
+              playSfx("blip");
+              const t = chip.getAttribute("data-tag");
+              if (curTags.has(t)) {
+                curTags.delete(t);
+                chip.classList.remove("active");
+              } else {
+                curTags.add(t);
+                chip.classList.add("active");
+              }
+            };
+          });
+        };
+        renderEditTagChips();
+
+        editBox.querySelector("#fsb_edit_tag_mgr").onclick = () => {
+          playSfx("blip");
+          openTagManagerPopup((ev) => {
+            if (ev?.type === "rename" && curTags.has(ev.oldTag)) {
+              curTags.delete(ev.oldTag);
+              curTags.add(ev.newTag);
+            } else if (ev?.type === "delete") {
+              curTags.delete(ev.tag);
             }
-          };
-        });
+            renderEditTagChips();
+            renderModal();
+          });
+        };
         const ok = await callGenericPopup(editBox, POPUP_TYPE.CONFIRM, "", {
           okButton: "💾 저장",
           cancelButton: "취소",
@@ -5267,11 +5595,16 @@ async function openScrapbookModal(initialTab = "cards") {
         });
         if (!ok) return;
         const customRaw = editBox.querySelector("#fsb_edit_custom_tag").value;
+        const newCustomTags = [];
         customRaw
           .split(/[\s,]+/)
-          .map((t) => t.trim())
+          .map((t) => normalizeTag(t))
           .filter(Boolean)
-          .forEach((t) => curTags.add(t.startsWith("#") ? t : `#${t}`));
+          .forEach((t) => {
+            curTags.add(t);
+            newCustomTags.push(t);
+          });
+        if (newCustomTags.length) addSavedTags(newCustomTags);
         if (curTags.size === 0) curTags.add("#명대사");
         const st = loadStore();
         const en = getCharEntry(st, selectedKey);
