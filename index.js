@@ -424,31 +424,23 @@ async function openTagManagerPopup(onUpdated) {
   box.className = "fsb_tag_mgr_wrap";
   box.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-      <b>🏷️ 태그 목록 관리</b>
-      <span class="fsb_hint">직접 입력한 태그도 자동 저장돼요</span>
+      <b>🏷️ 태그 관리</b>
+      <button type="button" class="menu_button fsb_mini_btn" id="fsb_tm_restore">↺ 기본 복원</button>
     </div>
     <div class="fsb_tag_mgr_add">
       <input id="fsb_tm_add_input" class="text_pole" type="text" placeholder="새 태그 입력 (예: #고백 #질투)" />
       <button type="button" class="menu_button fsb_mini_btn" id="fsb_tm_add_btn">+ 추가</button>
     </div>
-    <label class="fsb_tag_mgr_opt">
-      <input id="fsb_tm_sync_del" type="checkbox" />
-      <span>태그 삭제 시 이미 저장된 카드에서도 함께 빼기</span>
-    </label>
     <div class="fsb_tag_mgr_list" id="fsb_tm_list"></div>
-    <div style="display:flex;justify-content:flex-end;">
-      <button type="button" class="menu_button fsb_mini_btn" id="fsb_tm_restore">↺ 기본 태그 복원</button>
-    </div>
   `;
 
   const listEl = box.querySelector("#fsb_tm_list");
   const addInput = box.querySelector("#fsb_tm_add_input");
-  const syncDelChk = box.querySelector("#fsb_tm_sync_del");
 
   const renderList = () => {
     const tags = getSavedTags();
     if (tags.length === 0) {
-      listEl.innerHTML = `<div class="fsb_hint" style="padding:12px;text-align:center;">저장된 태그가 없어요. 위에서 추가하거나 기본 태그를 복원해 보세요!</div>`;
+      listEl.innerHTML = `<div class="fsb_hint" style="padding:12px;text-align:center;">저장된 태그가 없어요.</div>`;
       return;
     }
     listEl.innerHTML = tags
@@ -470,7 +462,7 @@ async function openTagManagerPopup(onUpdated) {
         const row = btn.closest(".fsb_tag_mgr_row");
         const oldTag = row?.getAttribute("data-tag");
         if (!oldTag) return;
-        const newVal = await callGenericPopup(`'${oldTag}' 태그의 새 이름을 입력해 주세요. (저장된 카드에도 함께 바뀌어요)`, POPUP_TYPE.INPUT, oldTag);
+        const newVal = await callGenericPopup(`'${oldTag}' 새 이름 입력`, POPUP_TYPE.INPUT, oldTag);
         if (newVal === null || newVal === undefined) return;
         const res = renameSavedTag(oldTag, newVal, true);
         if (res.ok) {
@@ -487,7 +479,7 @@ async function openTagManagerPopup(onUpdated) {
         const row = btn.closest(".fsb_tag_mgr_row");
         const targetTag = row?.getAttribute("data-tag");
         if (!targetTag) return;
-        deleteSavedTag(targetTag, Boolean(syncDelChk?.checked));
+        deleteSavedTag(targetTag, false);
         renderList();
         onUpdated?.({ type: "delete", tag: targetTag });
       };
@@ -604,7 +596,7 @@ function formatTurnStatText(entry, isCurrentChar = true) {
   const mode = getSettings().turnDisplayMode || "total";
   if (mode === "off") return "";
   if (mode === "chat") {
-    return isCurrentChar ? `현재 방 ${getLiveChat().length}턴` : "";
+    return isCurrentChar ? `현재 방 ${getLiveChat().length}턴` : "현재 방 -";
   }
   return `누적 ${entry?.totalTurnsSeen || 0}턴`;
 }
@@ -3310,10 +3302,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     </div>
 
     <div class="fsb_field">
-      <div class="fsb_tag_label_row">
-        <label style="margin:0;">태그</label>
-        <button type="button" class="menu_button fsb_mini_btn" id="fsb_save_tag_mgr">🏷️ 관리</button>
-      </div>
+      <label>태그</label>
       <div class="fsb_tag_chips" id="fsb_save_tag_chips"></div>
       <input id="fsb_save_custom_tag" class="text_pole" type="text" placeholder="직접 입력 (예: #고백 #비오는날, 자동 저장됨)" style="margin-top:4px;" />
     </div>
@@ -3463,7 +3452,7 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     const tags = getSavedTags();
     saveTagChipsEl.innerHTML = tags.length
       ? tags.map((t) => `<span class="fsb_chip ${selectedTags.has(t) ? "active" : ""}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join("")
-      : `<span class="fsb_hint">등록된 태그가 없어요. [🏷️ 관리]나 아래 입력창으로 추가해 보세요!</span>`;
+      : `<span class="fsb_hint">아래 입력창에 새 태그를 적어 추가해 보세요!</span>`;
     saveTagChipsEl.querySelectorAll(".fsb_chip").forEach((chip) => {
       chip.onclick = () => {
         playSfx("blip");
@@ -3479,19 +3468,6 @@ async function openSaveScrapPopup(mesid, mesEl, explicitSelectedText = "") {
     });
   };
   renderSaveTagChips();
-
-  wrap.querySelector("#fsb_save_tag_mgr").onclick = () => {
-    playSfx("blip");
-    openTagManagerPopup((ev) => {
-      if (ev?.type === "rename" && selectedTags.has(ev.oldTag)) {
-        selectedTags.delete(ev.oldTag);
-        selectedTags.add(ev.newTag);
-      } else if (ev?.type === "delete") {
-        selectedTags.delete(ev.tag);
-      }
-      renderSaveTagChips();
-    });
-  };
 
   const confirmed = await callGenericPopup(wrap, POPUP_TYPE.CONFIRM, "", {
     okButton: "💌 저장하기",
@@ -4417,7 +4393,9 @@ async function openScrapbookModal(initialTab = "cards") {
                 })
                 .join("")}
             </select>
-            <div class="fsb_sub_stats">${escapeHtml([formatTurnStatText(entry, selectedKey === getCurrentCharKey()), `저장된 순간 ${allScraps.length}개`].filter(Boolean).join(" · "))}</div>
+            <div class="fsb_sub_stats">
+              <span id="fsb_turn_cycle" class="fsb_turn_cycle_btn" title="눌러서 턴 수 표시 변경 (누적 → 현재 방 → 숨김)">${escapeHtml(formatTurnStatText(entry, selectedKey === getCurrentCharKey()) || "📊")}</span> · 저장된 순간 ${allScraps.length}개
+            </div>
             <div class="fsb_chat_filter_bar">
               <select class="fsb_chat_filter_sel" id="fsb_chat_filter_sel" title="채팅방별 기록 골라보기">
                 <option value="all" ${activeChatFilter === "all" ? "selected" : ""}>📂 전체 채팅</option>
@@ -4573,6 +4551,19 @@ async function openScrapbookModal(initialTab = "cards") {
         }
         saveStore(st2);
         playSfx("save");
+        renderModal();
+      };
+    }
+
+    const turnCycleBtn = modal.querySelector("#fsb_turn_cycle");
+    if (turnCycleBtn) {
+      turnCycleBtn.onclick = () => {
+        const order = ["total", "chat", "off"];
+        const cur = s.turnDisplayMode || "total";
+        s.turnDisplayMode = order[(order.indexOf(cur) + 1) % order.length];
+        saveSettingsDebounced();
+        playSfx("blip");
+        renderMemoryWidget();
         renderModal();
       };
     }
@@ -5508,7 +5499,7 @@ async function openScrapbookModal(initialTab = "cards") {
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <input id="fsb_search_box" class="text_pole fsb_search_input" type="search" placeholder="대사·메모 검색" value="${escapeHtml(searchQuery)}" />
-          <button type="button" class="menu_button fsb_mini_btn" id="fsb_cards_tag_mgr" title="태그 목록 관리">🏷️ 태그 관리</button>
+          <button type="button" class="menu_button fsb_mini_btn" id="fsb_cards_tag_mgr" title="태그 관리">🏷️ 태그</button>
         </div>
       </div>
       ${
@@ -5658,10 +5649,7 @@ async function openScrapbookModal(initialTab = "cards") {
         editBox.innerHTML = `
           <b>✏️ 태그 · 메모 수정</b>
           <div class="fsb_field">
-            <div class="fsb_tag_label_row">
-              <label style="margin:0;">태그</label>
-              <button type="button" class="menu_button fsb_mini_btn" id="fsb_edit_tag_mgr">🏷️ 관리</button>
-            </div>
+            <label>태그</label>
             <div class="fsb_tag_chips" id="fsb_edit_tag_chips"></div>
             <input id="fsb_edit_custom_tag" class="text_pole" type="text" value="${escapeHtml(customInitial)}" placeholder="직접 입력 (예: #고백 #비오는날, 자동 저장됨)" style="margin-top:4px;" />
           </div>
@@ -5679,7 +5667,7 @@ async function openScrapbookModal(initialTab = "cards") {
           const tags = getSavedTags();
           editChipsEl.innerHTML = tags.length
             ? tags.map((t) => `<span class="fsb_chip ${curTags.has(t) ? "active" : ""}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join("")
-            : `<span class="fsb_hint">등록된 태그가 없어요. [🏷️ 관리]나 아래 입력창으로 추가해 보세요!</span>`;
+            : `<span class="fsb_hint">아래 입력창에 새 태그를 적어 추가해 보세요!</span>`;
           editChipsEl.querySelectorAll(".fsb_chip").forEach((chip) => {
             chip.onclick = () => {
               playSfx("blip");
@@ -5695,20 +5683,6 @@ async function openScrapbookModal(initialTab = "cards") {
           });
         };
         renderEditTagChips();
-
-        editBox.querySelector("#fsb_edit_tag_mgr").onclick = () => {
-          playSfx("blip");
-          openTagManagerPopup((ev) => {
-            if (ev?.type === "rename" && curTags.has(ev.oldTag)) {
-              curTags.delete(ev.oldTag);
-              curTags.add(ev.newTag);
-            } else if (ev?.type === "delete") {
-              curTags.delete(ev.tag);
-            }
-            renderEditTagChips();
-            renderModal();
-          });
-        };
         const ok = await callGenericPopup(editBox, POPUP_TYPE.CONFIRM, "", {
           okButton: "💾 저장",
           cancelButton: "취소",
@@ -6174,15 +6148,6 @@ function initSettingsPanel() {
     autoLetterChk.onchange = () => {
       s.autoRandomLetter = autoLetterChk.checked;
       saveSettingsDebounced();
-    };
-  }
-  const turnModeSel = document.getElementById("fsb_turn_display_mode");
-  if (turnModeSel) {
-    turnModeSel.value = s.turnDisplayMode || "total";
-    turnModeSel.onchange = () => {
-      s.turnDisplayMode = turnModeSel.value;
-      saveSettingsDebounced();
-      renderMemoryWidget();
     };
   }
   if (typeSel) {

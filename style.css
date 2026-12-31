@@ -813,6 +813,28 @@ dialog.fsb_fullscreen_popup .fsb_pov_popup_body {
   gap: 4px;
   flex-shrink: 0;
 }
+.fsb-more-settings {
+  margin-top: 8px;
+}
+.fsb-more-settings > summary {
+  cursor: pointer;
+  font-size: 0.88em;
+  opacity: 0.82;
+  padding: 5px 2px;
+  user-select: none;
+}
+.fsb-more-settings[open] > summary {
+  opacity: 1;
+  font-weight: 600;
+}
+.fsb_turn_cycle_btn {
+  cursor: pointer;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.28);
+  padding-bottom: 1px;
+}
+.fsb_turn_cycle_btn:hover {
+  opacity: 1;
+}
 
 /* 포토카드 그리드 */
 .fsb_card_grid {
